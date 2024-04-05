@@ -2,14 +2,16 @@
 
 goFlix is a self-hosted media server written in Go.
 
-Start the server from the repository root with Go 1.21 or later.
+## Development setup
+
+Use Go 1.21 or later and PostgreSQL 14 or later. Set `DATABASE_URL` to the connection string for an existing database. The server runs migrations at startup.
 
 ```sh
 cd backend
 go run ./cmd/server
 ```
 
-Check [the health endpoint](http://localhost:8080/api/health) to see whether the server is running. Set `PORT` to change the default port.
+The API listens on [localhost:8080](http://localhost:8080/api/health) by default.
 
 ## Contributing
 
