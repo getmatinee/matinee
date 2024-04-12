@@ -4,7 +4,7 @@ goFlix is a self-hosted media server written in Go.
 
 ## Development setup
 
-Use Go 1.21 or later and PostgreSQL 14 or later. Set `DATABASE_URL` to the connection string for an existing database. The server runs migrations at startup.
+Use Go 1.21 or later and PostgreSQL 14 or later. Set `DATABASE_URL` to the connection string for an existing database. The server runs migrations at startup. Set `JWT_SECRET` to a random secret before starting the server.
 
 ```sh
 cd backend

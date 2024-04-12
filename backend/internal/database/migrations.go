@@ -9,7 +9,10 @@ func RunMigrations(db *sql.DB) error {
 	migrations := []string{
 		enableExtensions,
 		createUsersTable,
+		createProfilesTable,
 		createMediaTable,
+		createParentalControlsTable,
+		alterProfilesTable,
 	}
 
 	for i, migration := range migrations {
@@ -38,6 +41,20 @@ CREATE TABLE IF NOT EXISTS users (
 );
 `
 
+const createProfilesTable = `
+CREATE TABLE IF NOT EXISTS profiles (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(255) NOT NULL,
+    avatar_url VARCHAR(500),
+    is_child BOOLEAN DEFAULT FALSE,
+    parental_rating_limit VARCHAR(10),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, name)
+);
+`
+
 const createMediaTable = `
 CREATE TABLE IF NOT EXISTS media (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -57,4 +74,22 @@ CREATE TABLE IF NOT EXISTS media (
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS media_library_idx ON media (library_id);
+`
+
+const alterProfilesTable = `
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS preferred_audio_language VARCHAR(10);
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS preferred_subtitle_language VARCHAR(10);
+`
+
+const createParentalControlsTable = `
+CREATE TABLE IF NOT EXISTS parental_controls (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    max_rating VARCHAR(10),
+    blocked_genres UUID[],
+    blocked_media UUID[],
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(profile_id)
+);
 `

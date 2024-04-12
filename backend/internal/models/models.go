@@ -16,6 +16,19 @@ type User struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 }
 
+type Profile struct {
+	ID                    uuid.UUID `json:"id"`
+	UserID                uuid.UUID `json:"user_id"`
+	Name                  string    `json:"name"`
+	AvatarURL             *string   `json:"avatar_url"`
+	IsChild               bool      `json:"is_child"`
+	ParentalRatingLimit   *string   `json:"parental_rating_limit"`
+	PreferredAudioLang    *string   `json:"preferred_audio_language"`
+	PreferredSubtitleLang *string   `json:"preferred_subtitle_language"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
+}
+
 type Media struct {
 	ID              uuid.UUID  `json:"id"`
 	LibraryID       *uuid.UUID `json:"library_id"`
@@ -70,5 +83,15 @@ type Rating struct {
 	Rating    int       `json:"rating"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type ParentalControl struct {
+	ID            uuid.UUID   `json:"id"`
+	ProfileID     uuid.UUID   `json:"profile_id"`
+	MaxRating     *string     `json:"max_rating"`
+	BlockedGenres []uuid.UUID `json:"blocked_genres"`
+	BlockedMedia  []uuid.UUID `json:"blocked_media"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 

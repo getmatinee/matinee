@@ -76,6 +76,24 @@ func (s *Server) setupRoutes() {
 	// Health check
 	api.GET("/health", s.healthCheck)
 
+	// Authentication routes
+	auth := api.Group("/auth")
+	{
+		auth.GET("/status", s.authStatus)
+		auth.POST("/register", s.register)
+		auth.POST("/login", s.login)
+		auth.POST("/logout", s.requireAuth, s.logout)
+	}
+
+	// User profiles
+	profiles := api.Group("/profiles")
+	{
+		profiles.GET("", s.requireAuth, s.listProfiles)
+		profiles.POST("", s.requireAuth, s.createProfile)
+		profiles.PUT("/:id", s.requireAuth, s.updateProfile)
+		profiles.DELETE("/:id", s.requireAuth, s.deleteProfile)
+	}
+
 }
 
 func (s *Server) Start(addr string) error {
