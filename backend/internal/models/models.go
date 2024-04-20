@@ -52,6 +52,30 @@ type Media struct {
 	Files  []MediaFile `json:"files,omitempty"`
 }
 
+type Library struct {
+	ID               uuid.UUID                `json:"id"`
+	Name             string                   `json:"name"`
+	LibraryType      string                   `json:"library_type"`
+	Language         string                   `json:"language"`
+	Scanner          string                   `json:"scanner"`
+	Agent            string                   `json:"agent"`
+	Visibility       map[string]any           `json:"visibility"`
+	AdvancedSettings map[string]any           `json:"advanced_settings"`
+	MetadataSettings *MetadataLibrarySettings `json:"metadata_settings,omitempty"`
+	Paths            []LibraryPath            `json:"paths"`
+	CreatedBy        *uuid.UUID               `json:"created_by"`
+	CreatedAt        time.Time                `json:"created_at"`
+	UpdatedAt        time.Time                `json:"updated_at"`
+}
+
+type LibraryPath struct {
+	ID        uuid.UUID `json:"id"`
+	LibraryID uuid.UUID `json:"library_id"`
+	Path      string    `json:"path"`
+	Priority  int       `json:"priority"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type MediaFile struct {
 	ID              uuid.UUID `json:"id"`
 	MediaID         uuid.UUID `json:"media_id"`
@@ -95,3 +119,31 @@ type ParentalControl struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
+type MetadataSettings struct {
+	ProviderPriority []string             `json:"provider_priority"`
+	StoreMode        string               `json:"store_mode"`
+	CachePath        string               `json:"cache_path"`
+	PreferLocal      bool                 `json:"prefer_local"`
+	WriteNFO         bool                 `json:"write_nfo"`
+	WriteImages      bool                 `json:"write_images"`
+	SaveToLibrary    bool                 `json:"save_to_library"`
+	RatingProvider   string               `json:"rating_provider"`
+	Providers        MetadataProviderKeys `json:"providers"`
+}
+
+type MetadataProviderKeys struct {
+	TMDBAPIKey string `json:"tmdb_api_key"`
+	TVDBAPIKey string `json:"tvdb_api_key"`
+	TVDBPin    string `json:"tvdb_pin,omitempty"`
+	IMDbAPIKey string `json:"imdb_api_key"`
+}
+
+type MetadataLibrarySettings struct {
+	ProviderPriority []string `json:"provider_priority,omitempty"`
+	StoreMode        string   `json:"store_mode,omitempty"`
+	CachePath        string   `json:"cache_path,omitempty"`
+	PreferLocal      *bool    `json:"prefer_local,omitempty"`
+	WriteNFO         *bool    `json:"write_nfo,omitempty"`
+	WriteImages      *bool    `json:"write_images,omitempty"`
+	SaveToLibrary    *bool    `json:"save_to_library,omitempty"`
+}
