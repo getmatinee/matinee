@@ -87,6 +87,30 @@ type MediaFile struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type MediaAudioTrack struct {
+	ID          uuid.UUID `json:"id"`
+	MediaFileID uuid.UUID `json:"media_file_id"`
+	Language    *string   `json:"language"`
+	Codec       *string   `json:"codec"`
+	Channels    *string   `json:"channels"`
+	Bitrate     *int      `json:"bitrate"`
+	Default     bool      `json:"default_track"`
+	Forced      bool      `json:"forced_track"`
+	TrackIndex  *int      `json:"track_index"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+type MediaSubtitleTrack struct {
+	ID          uuid.UUID `json:"id"`
+	MediaFileID uuid.UUID `json:"media_file_id"`
+	Language    *string   `json:"language"`
+	Codec       *string   `json:"codec"`
+	Default     bool      `json:"default_track"`
+	Forced      bool      `json:"forced_track"`
+	TrackIndex  *int      `json:"track_index"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type Tag struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
