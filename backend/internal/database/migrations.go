@@ -11,8 +11,12 @@ func RunMigrations(db *sql.DB) error {
 		createUsersTable,
 		createProfilesTable,
 		createMediaTable,
+		createMediaFilesTable,
 		createParentalControlsTable,
+		createMediaAudioTracksTable,
+		createMediaSubtitleTracksTable,
 		alterProfilesTable,
+		createHLSAssetsTable,
 	}
 
 	for i, migration := range migrations {
@@ -76,9 +80,74 @@ CREATE TABLE IF NOT EXISTS media (
 CREATE INDEX IF NOT EXISTS media_library_idx ON media (library_id);
 `
 
+const createMediaFilesTable = `
+CREATE TABLE IF NOT EXISTS media_files (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    file_path VARCHAR(1000) NOT NULL,
+    file_size BIGINT,
+    mime_type VARCHAR(100),
+    quality VARCHAR(50),
+    duration_seconds INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(media_id, file_path)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS media_files_path_idx ON media_files (file_path);
+`
+
+const createMediaAudioTracksTable = `
+CREATE TABLE IF NOT EXISTS media_audio_tracks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    media_file_id UUID NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
+    language VARCHAR(10),
+    codec VARCHAR(50),
+    channels VARCHAR(20),
+    bitrate INTEGER,
+    default_track BOOLEAN DEFAULT FALSE,
+    forced_track BOOLEAN DEFAULT FALSE,
+    track_index INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS media_audio_tracks_file_idx ON media_audio_tracks (media_file_id);
+`
+
+const createMediaSubtitleTracksTable = `
+CREATE TABLE IF NOT EXISTS media_subtitle_tracks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    media_file_id UUID NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
+    language VARCHAR(10),
+    codec VARCHAR(50),
+    default_track BOOLEAN DEFAULT FALSE,
+    forced_track BOOLEAN DEFAULT FALSE,
+    track_index INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS media_subtitle_tracks_file_idx ON media_subtitle_tracks (media_file_id);
+`
+
 const alterProfilesTable = `
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS preferred_audio_language VARCHAR(10);
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS preferred_subtitle_language VARCHAR(10);
+`
+
+const createHLSAssetsTable = `
+CREATE TABLE IF NOT EXISTS hls_assets (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    media_file_id UUID NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
+    input_path VARCHAR(1000) NOT NULL,
+    hls_root_path VARCHAR(1000) NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'ready', 'failed')),
+    duration_seconds INTEGER,
+    video_codec VARCHAR(50),
+    audio_codecs JSONB,
+    subtitle_languages JSONB,
+    error_message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(media_file_id)
+);
+CREATE INDEX IF NOT EXISTS hls_assets_media_file_idx ON hls_assets (media_file_id);
+CREATE INDEX IF NOT EXISTS hls_assets_status_idx ON hls_assets (status);
 `
 
 const createParentalControlsTable = `

@@ -1,23 +1,48 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 
 	"log"
 
+	"os"
+	"os/exec"
 	"strings"
-
+	"sync"
 	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/goflix/backend/internal/config"
+	"github.com/goflix/backend/internal/hls"
+
+	"github.com/google/uuid"
 )
 
 type Server struct {
-	router *gin.Engine
-	db     *sql.DB
-	config *config.Config
+	router      *gin.Engine
+	db          *sql.DB
+	config      *config.Config
+	hlsSessions sync.Map // map[string]*hlsSession
+	hlsService  *hls.Service
+}
+
+type hlsSession struct {
+	SessionID    string
+	FileID       uuid.UUID
+	Token        string
+	OutputDir    string
+	Cancel       context.CancelFunc
+	FFmpegCmd    *exec.Cmd
+	StartTime    float64
+	CreatedAt    time.Time
+	LastAccessed time.Time
+	CleanupTimer *time.Timer
+	Variants     []hls.VariantConfig
+	AudioTracks  []hls.AudioTrackConfig
+	State        string // "transcoding", "ready", "failed"
+	mu           sync.RWMutex
 }
 
 func NewServer(cfg *config.Config, db *sql.DB) *Server {
@@ -66,12 +91,35 @@ func NewServer(cfg *config.Config, db *sql.DB) *Server {
 		config: cfg,
 	}
 
+	// Ensure HLS cache directory exists
+	if err := os.MkdirAll(cfg.HLSCachePath, 0755); err != nil {
+		log.Printf("Warning: Failed to create HLS cache directory: %v", err)
+	}
+
 	server.setupRoutes()
+	server.InitializeHLSService()
 	return server
 }
 
 func (s *Server) setupRoutes() {
 	api := s.router.Group("/api")
+
+	// New HLS endpoints
+	api.GET("/media-files/:id/hls", s.requireAuth, s.getHLSStreamURL)
+
+	// Legacy streaming endpoints (kept for backward compatibility)
+	api.POST("/stream/sessions", s.requireAuth, s.createStreamSession)
+	api.GET("/stream/play", s.playStream)
+	// HLS endpoint - token in query parameter (handles stats and cleanup via resource path)
+	api.GET("/stream/hls/:sessionId/*resource", s.serveHLSResource)
+	api.DELETE("/stream/hls/:sessionId", s.requireAuth, s.cleanupHLSSessionHandler)
+	// HLS serving endpoints (public, but can add auth if needed)
+	hlsGroup := s.router.Group("/hls")
+	{
+		hlsGroup.GET("/:asset_id/master.m3u8", s.serveHLSMaster)
+		hlsGroup.GET("/:asset_id/:variant/index.m3u8", s.serveHLSVariant)
+		hlsGroup.GET("/:asset_id/:variant/:segment", s.serveHLSSegment)
+	}
 
 	// Health check
 	api.GET("/health", s.healthCheck)
