@@ -13,6 +13,14 @@ go run ./cmd/server
 
 The API listens on [localhost:8080](http://localhost:8080/api/health) by default.
 
+To run the Next.js web app, open a second terminal at the repository root and use Node.js 20.
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀
