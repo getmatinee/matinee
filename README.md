@@ -21,6 +21,8 @@ npm ci
 npm run dev
 ```
 
+Open [the login page](http://localhost:3000/login) to create the first administrator account or sign in.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀
