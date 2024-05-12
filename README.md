@@ -23,6 +23,10 @@ npm run dev
 
 Open [the login page](http://localhost:3000/login) to create the first administrator account or sign in.
 
+## Docker Compose
+
+Set `JWT_SECRET` in a local `.env` file. Run `docker-compose up --build` from the repository root to start PostgreSQL, the Go server and the web app together.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀

@@ -1,0 +1,8 @@
+*.test
+*.out
+.git
+.env
+.env.local
+*.log
+
+
