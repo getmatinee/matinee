@@ -12,6 +12,10 @@ func RunMigrations(db *sql.DB) error {
 		createProfilesTable,
 		createMediaTable,
 		createMediaFilesTable,
+		createTagsTable,
+		createMediaTagsTable,
+		createGenresTable,
+		createMediaGenresTable,
 		createParentalControlsTable,
 		createMediaAudioTracksTable,
 		createMediaSubtitleTracksTable,
@@ -148,6 +152,39 @@ CREATE TABLE IF NOT EXISTS hls_assets (
 );
 CREATE INDEX IF NOT EXISTS hls_assets_media_file_idx ON hls_assets (media_file_id);
 CREATE INDEX IF NOT EXISTS hls_assets_status_idx ON hls_assets (status);
+`
+
+const createTagsTable = `
+CREATE TABLE IF NOT EXISTS tags (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) UNIQUE NOT NULL,
+    color VARCHAR(7),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+`
+
+const createMediaTagsTable = `
+CREATE TABLE IF NOT EXISTS media_tags (
+    media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    tag_id UUID NOT NULL REFERENCES tags(id) ON DELETE CASCADE,
+    PRIMARY KEY (media_id, tag_id)
+);
+`
+
+const createGenresTable = `
+CREATE TABLE IF NOT EXISTS genres (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) UNIQUE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+`
+
+const createMediaGenresTable = `
+CREATE TABLE IF NOT EXISTS media_genres (
+    media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    genre_id UUID NOT NULL REFERENCES genres(id) ON DELETE CASCADE,
+    PRIMARY KEY (media_id, genre_id)
+);
 `
 
 const createParentalControlsTable = `

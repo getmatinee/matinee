@@ -1,7 +1,10 @@
 package api
 
 import (
+	"database/sql"
+
 	"io/fs"
+	"mime"
 
 	"os"
 	"path/filepath"
@@ -9,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/goflix/backend/internal/models"
+	"github.com/google/uuid"
 )
 
 type jobRunner struct {
@@ -30,7 +34,7 @@ var (
 )
 
 func (r *jobRunner) scanGenericLibrary(library *models.Library, logf func(string, ...interface{})) error {
-	var totalFiles int
+	var totalFiles, newFiles int
 	for _, libraryPath := range library.Paths {
 		resolved := r.resolveLibraryPath(libraryPath.Path)
 		info, err := os.Stat(resolved)
@@ -57,7 +61,15 @@ func (r *jobRunner) scanGenericLibrary(library *models.Library, logf func(string
 			}
 
 			totalFiles++
-			logf("Found %s", path)
+			created, err := r.ensureMediaForFile(library, path)
+			if err != nil {
+				logf("Failed to index %s: %v", path, err)
+				return nil
+			}
+			if created {
+				newFiles++
+				logf("Indexed %s", path)
+			}
 			return nil
 		})
 		if err != nil {
@@ -65,8 +77,55 @@ func (r *jobRunner) scanGenericLibrary(library *models.Library, logf func(string
 		}
 	}
 
-	logf("Scan summary: %d media files inspected", totalFiles)
+	logf("Scan summary: %d media files inspected, %d new items added", totalFiles, newFiles)
 	return nil
+}
+
+func (r *jobRunner) ensureMediaForFile(library *models.Library, path string) (bool, error) {
+	cleaned := filepath.Clean(path)
+	relativePath := r.relativeFromMediaRoot(cleaned)
+	var existingMediaID uuid.UUID
+	err := r.server.db.QueryRow(`
+		SELECT media_id FROM media_files WHERE file_path = $1
+	`, relativePath).Scan(&existingMediaID)
+	if err == nil {
+		return false, nil
+	}
+	if err != sql.ErrNoRows {
+		return false, err
+	}
+
+	title := filepath.Base(cleaned)
+	mediaType := r.mapLibraryMediaType(library.LibraryType)
+	mediaID := uuid.New()
+	if _, err := r.server.db.Exec(`
+		INSERT INTO media (id, library_id, title, media_type, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, NOW(), NOW())
+	`, mediaID, nil, title, mediaType); err != nil {
+		return false, err
+	}
+
+	fileInfo, err := os.Stat(cleaned)
+	var size sql.NullInt64
+	if err == nil {
+		size.Int64 = fileInfo.Size()
+		size.Valid = true
+	}
+	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(cleaned)))
+	var mimeValue sql.NullString
+	if mimeType != "" {
+		mimeValue.String = mimeType
+		mimeValue.Valid = true
+	}
+
+	if _, err := r.server.db.Exec(`
+		INSERT INTO media_files (id, media_id, file_path, file_size, mime_type, created_at)
+		VALUES ($1, $2, $3, $4, $5, NOW())
+	`, uuid.New(), mediaID, relativePath, size, mimeValue); err != nil {
+		return false, err
+	}
+
+	return true, nil
 }
 
 func (r *jobRunner) shouldIndexFile(libraryType, path string) bool {
@@ -109,4 +168,17 @@ func (r *jobRunner) relativeFromMediaRoot(path string) string {
 		}
 	}
 	return filepath.ToSlash(strings.TrimPrefix(cleaned, "/"))
+}
+
+func (r *jobRunner) mapLibraryMediaType(libraryType string) string {
+	switch libraryType {
+	case "movie":
+		return "movie"
+	case "tv":
+		return "tv_series"
+	case "documentary":
+		return "documentary"
+	default:
+		return "other"
+	}
 }

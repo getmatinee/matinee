@@ -133,6 +133,34 @@ func (s *Server) setupRoutes() {
 		auth.POST("/logout", s.requireAuth, s.logout)
 	}
 
+	// Media routes
+	media := api.Group("/media")
+	{
+		media.GET("", s.listMedia)
+		media.GET("/:id", s.getMedia)
+		media.GET("/:id/stream", s.streamMedia)
+		media.POST("", s.requireAuth, s.createMedia)
+		media.PUT("/:id", s.requireAuth, s.updateMedia)
+		media.DELETE("/:id", s.requireAuth, s.deleteMedia)
+	}
+
+	// Movies routes
+	movies := api.Group("/movies")
+	{
+		movies.GET("", s.listMovies)
+		movies.GET("/:id", s.getMovie)
+	}
+
+	// Documentaries routes
+	documentaries := api.Group("/documentaries")
+	{
+		documentaries.GET("", s.listDocumentaries)
+		documentaries.GET("/:id", s.getDocumentary)
+	}
+
+	// Search
+	api.GET("/search", s.searchMedia)
+
 	// User profiles
 	profiles := api.Group("/profiles")
 	{
@@ -140,6 +168,29 @@ func (s *Server) setupRoutes() {
 		profiles.POST("", s.requireAuth, s.createProfile)
 		profiles.PUT("/:id", s.requireAuth, s.updateProfile)
 		profiles.DELETE("/:id", s.requireAuth, s.deleteProfile)
+	}
+
+	// Tags
+	tags := api.Group("/tags")
+	{
+		tags.GET("", s.listTags)
+		tags.POST("", s.requireAuth, s.createTag)
+		tags.PUT("/:id", s.requireAuth, s.updateTag)
+		tags.DELETE("/:id", s.requireAuth, s.deleteTag)
+	}
+
+	// Genres
+	genres := api.Group("/genres")
+	{
+		genres.GET("", s.listGenres)
+	}
+
+	// Ratings
+	ratings := api.Group("/ratings")
+	{
+		ratings.POST("", s.requireAuth, s.createRating)
+		ratings.PUT("/:id", s.requireAuth, s.updateRating)
+		ratings.DELETE("/:id", s.requireAuth, s.deleteRating)
 	}
 
 }
