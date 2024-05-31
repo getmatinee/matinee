@@ -12,6 +12,7 @@ func RunMigrations(db *sql.DB) error {
 		createProfilesTable,
 		createMediaTable,
 		createMediaFilesTable,
+		createWatchHistoryTable,
 		createTagsTable,
 		createMediaTagsTable,
 		createGenresTable,
@@ -152,6 +153,21 @@ CREATE TABLE IF NOT EXISTS hls_assets (
 );
 CREATE INDEX IF NOT EXISTS hls_assets_media_file_idx ON hls_assets (media_file_id);
 CREATE INDEX IF NOT EXISTS hls_assets_status_idx ON hls_assets (status);
+`
+
+const createWatchHistoryTable = `
+CREATE TABLE IF NOT EXISTS watch_history (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    media_id UUID REFERENCES media(id) ON DELETE CASCADE,
+    episode_id UUID,
+    watched_seconds INTEGER DEFAULT 0,
+    total_seconds INTEGER,
+    completed BOOLEAN DEFAULT FALSE,
+    last_watched_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS watch_history_unique_idx ON watch_history(profile_id, COALESCE(media_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(episode_id, '00000000-0000-0000-0000-000000000000'::uuid));
 `
 
 const createTagsTable = `

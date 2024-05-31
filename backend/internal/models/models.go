@@ -111,6 +111,18 @@ type MediaSubtitleTrack struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type WatchHistory struct {
+	ID             uuid.UUID  `json:"id"`
+	ProfileID      uuid.UUID  `json:"profile_id"`
+	MediaID        *uuid.UUID `json:"media_id"`
+	EpisodeID      *uuid.UUID `json:"episode_id"`
+	WatchedSeconds int        `json:"watched_seconds"`
+	TotalSeconds   *int       `json:"total_seconds"`
+	Completed      bool       `json:"completed"`
+	LastWatchedAt  time.Time  `json:"last_watched_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
 type Tag struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`

@@ -7,9 +7,10 @@ interface MediaPlayerProps {
   src: string
   poster?: string
   title?: string
+  onTimeUpdate?: (currentTime: number, duration: number) => void
 }
 
-export default function MediaPlayer({ src, poster, title }: MediaPlayerProps) {
+export default function MediaPlayer({ src, poster, title, onTimeUpdate }: MediaPlayerProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
@@ -25,6 +26,7 @@ export default function MediaPlayer({ src, poster, title }: MediaPlayerProps) {
     const updateTime = () => {
       setCurrentTime(video.currentTime)
       setDuration(video.duration)
+      onTimeUpdate?.(video.currentTime, video.duration)
     }
 
     video.addEventListener('timeupdate', updateTime)
@@ -38,7 +40,7 @@ export default function MediaPlayer({ src, poster, title }: MediaPlayerProps) {
       video.removeEventListener('play', () => setPlaying(true))
       video.removeEventListener('pause', () => setPlaying(false))
     }
-  }, [])
+  }, [onTimeUpdate])
 
   const togglePlay = () => {
     const video = videoRef.current

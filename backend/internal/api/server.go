@@ -170,6 +170,13 @@ func (s *Server) setupRoutes() {
 		profiles.DELETE("/:id", s.requireAuth, s.deleteProfile)
 	}
 
+	// Watch history
+	history := api.Group("/history")
+	{
+		history.GET("", s.requireAuth, s.getWatchHistory)
+		history.POST("", s.requireAuth, s.updateWatchHistory)
+	}
+
 	// Tags
 	tags := api.Group("/tags")
 	{
