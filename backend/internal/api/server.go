@@ -50,7 +50,7 @@ func NewServer(cfg *config.Config, db *sql.DB) *Server {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	router := gin.New()
+	router := gin.Default()
 
 	// CORS configuration
 	corsConfig := cors.DefaultConfig()
