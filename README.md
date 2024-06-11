@@ -27,6 +27,8 @@ Open [the login page](http://localhost:3000/login) to create the first administr
 
 Set `JWT_SECRET` in a local `.env` file. Run `docker-compose up --build` from the repository root to start PostgreSQL, the Go server and the web app together.
 
+See the [setup guide](docs/SETUP.md) for configuration and `make help` for the available commands.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀
