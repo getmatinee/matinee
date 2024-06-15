@@ -192,6 +192,18 @@ func (s *Server) setupRoutes() {
 		genres.GET("", s.listGenres)
 	}
 
+	// Libraries (admin)
+	libraries := api.Group("/libraries")
+	{
+		libraries.GET("", s.requireAuth, s.listLibraries)
+		libraries.GET("/:id", s.requireAuth, s.getLibrary)
+		libraries.POST("", s.requireAdmin, s.createLibrary)
+		libraries.PATCH("/:id", s.requireAdmin, s.updateLibrary)
+		libraries.DELETE("/:id", s.requireAdmin, s.deleteLibrary)
+		libraries.PUT("/:id/paths", s.requireAdmin, s.updateLibraryPaths)
+		libraries.GET("/browse", s.requireAuth, s.browseMediaPaths)
+	}
+
 	// Ratings
 	ratings := api.Group("/ratings")
 	{

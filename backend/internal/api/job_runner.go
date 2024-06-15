@@ -101,7 +101,7 @@ func (r *jobRunner) ensureMediaForFile(library *models.Library, path string) (bo
 	if _, err := r.server.db.Exec(`
 		INSERT INTO media (id, library_id, title, media_type, created_at, updated_at)
 		VALUES ($1, $2, $3, $4, NOW(), NOW())
-	`, mediaID, nil, title, mediaType); err != nil {
+	`, mediaID, library.ID, title, mediaType); err != nil {
 		return false, err
 	}
 

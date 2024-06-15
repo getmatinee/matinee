@@ -91,7 +91,18 @@ npm run dev
 
 ## Adding Media
 
-### Manual API ingestion
+### Option 1: Library wizard (recommended)
+
+1. Login as an administrator and open **Settings → Libraries**.
+2. Click **Add Library** and complete the three steps:
+   - Choose the library type (Movies, TV, Music, Photos, Other).
+   - Provide a display name and metadata language.
+   - Add one or more absolute folder paths (must be reachable from the backend container, e.g. `/media/movies`).
+3. Save the library and its folder paths.
+
+### Option 2: Manual API ingestion
+
+Still useful for automation or scripting.
 
 ```bash
 curl -X POST http://localhost:8080/api/media \

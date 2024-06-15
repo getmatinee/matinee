@@ -29,6 +29,10 @@ Set `JWT_SECRET` in a local `.env` file. Run `docker-compose up --build` from th
 
 See the [setup guide](docs/SETUP.md) for configuration and `make help` for the available commands.
 
+## Libraries
+
+Open **Settings → Libraries** to add folders. In Docker, the server sees the local `media` directory at `/media`.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀

@@ -10,6 +10,8 @@ func RunMigrations(db *sql.DB) error {
 		enableExtensions,
 		createUsersTable,
 		createProfilesTable,
+		createLibrariesTable,
+		createLibraryPathsTable,
 		createMediaTable,
 		createMediaFilesTable,
 		createWatchHistoryTable,
@@ -18,6 +20,7 @@ func RunMigrations(db *sql.DB) error {
 		createGenresTable,
 		createMediaGenresTable,
 		createParentalControlsTable,
+		addLibraryMetadataSettingsColumn,
 		createMediaAudioTracksTable,
 		createMediaSubtitleTracksTable,
 		alterProfilesTable,
@@ -64,10 +67,37 @@ CREATE TABLE IF NOT EXISTS profiles (
 );
 `
 
+const createLibrariesTable = `
+CREATE TABLE IF NOT EXISTS libraries (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(255) NOT NULL,
+    library_type VARCHAR(50) NOT NULL CHECK (library_type IN ('movie', 'tv', 'music', 'photos', 'other')),
+    language VARCHAR(10) DEFAULT 'en-US',
+    scanner VARCHAR(100) DEFAULT 'goflix-default',
+    agent VARCHAR(100) DEFAULT 'goflix-default',
+    visibility JSONB DEFAULT '{}'::jsonb,
+    advanced_settings JSONB DEFAULT '{}'::jsonb,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+`
+
+const createLibraryPathsTable = `
+CREATE TABLE IF NOT EXISTS library_paths (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    library_id UUID NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    priority INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(library_id, path)
+);
+`
+
 const createMediaTable = `
 CREATE TABLE IF NOT EXISTS media (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    library_id UUID,
+    library_id UUID REFERENCES libraries(id) ON DELETE SET NULL,
     title VARCHAR(500) NOT NULL,
     overview TEXT,
     release_date DATE,
@@ -153,6 +183,10 @@ CREATE TABLE IF NOT EXISTS hls_assets (
 );
 CREATE INDEX IF NOT EXISTS hls_assets_media_file_idx ON hls_assets (media_file_id);
 CREATE INDEX IF NOT EXISTS hls_assets_status_idx ON hls_assets (status);
+`
+
+const addLibraryMetadataSettingsColumn = `
+ALTER TABLE libraries ADD COLUMN IF NOT EXISTS metadata_settings JSONB DEFAULT '{}'::jsonb;
 `
 
 const createWatchHistoryTable = `
