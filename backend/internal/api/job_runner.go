@@ -8,7 +8,8 @@ import (
 
 	"os"
 	"path/filepath"
-
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/goflix/backend/internal/models"
@@ -95,7 +96,7 @@ func (r *jobRunner) ensureMediaForFile(library *models.Library, path string) (bo
 		return false, err
 	}
 
-	title := filepath.Base(cleaned)
+	title := r.guessTitleFromFilename(filepath.Base(cleaned))
 	mediaType := r.mapLibraryMediaType(library.LibraryType)
 	mediaID := uuid.New()
 	if _, err := r.server.db.Exec(`
@@ -170,6 +171,18 @@ func (r *jobRunner) relativeFromMediaRoot(path string) string {
 	return filepath.ToSlash(strings.TrimPrefix(cleaned, "/"))
 }
 
+func (r *jobRunner) guessTitleFromFilename(name string) string {
+	ext := filepath.Ext(name)
+	title := strings.TrimSuffix(name, ext)
+	title = strings.ReplaceAll(title, ".", " ")
+	title = strings.ReplaceAll(title, "_", " ")
+	title = strings.TrimSpace(title)
+	if title == "" {
+		return "Untitled"
+	}
+	return title
+}
+
 func (r *jobRunner) mapLibraryMediaType(libraryType string) string {
 	switch libraryType {
 	case "movie":
@@ -181,4 +194,15 @@ func (r *jobRunner) mapLibraryMediaType(libraryType string) string {
 	default:
 		return "other"
 	}
+}
+
+func extractYearFromPath(path string) *int {
+	re := regexp.MustCompile(`\b(19|20)\d{2}\b`)
+	matches := re.FindStringSubmatch(path)
+	if len(matches) > 0 {
+		if year, err := strconv.Atoi(matches[0]); err == nil {
+			return &year
+		}
+	}
+	return nil
 }
