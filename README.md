@@ -33,6 +33,8 @@ See the [setup guide](docs/SETUP.md) for configuration and `make help` for the a
 
 Open **Settings → Libraries** to add folders. In Docker, the server sees the local `media` directory at `/media`.
 
+Configure a TMDB key in the metadata settings to look up film details and artwork.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀

@@ -20,6 +20,7 @@ func RunMigrations(db *sql.DB) error {
 		createGenresTable,
 		createMediaGenresTable,
 		createParentalControlsTable,
+		createAppSettingsTable,
 		addLibraryMetadataSettingsColumn,
 		createMediaAudioTracksTable,
 		createMediaSubtitleTracksTable,
@@ -183,6 +184,14 @@ CREATE TABLE IF NOT EXISTS hls_assets (
 );
 CREATE INDEX IF NOT EXISTS hls_assets_media_file_idx ON hls_assets (media_file_id);
 CREATE INDEX IF NOT EXISTS hls_assets_status_idx ON hls_assets (status);
+`
+
+const createAppSettingsTable = `
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL DEFAULT '{}'::jsonb,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 `
 
 const addLibraryMetadataSettingsColumn = `

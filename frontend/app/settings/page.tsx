@@ -5,6 +5,7 @@ import { FiRefreshCw, FiServer, FiSettings } from 'react-icons/fi'
 import { api } from '@/lib/api'
 import { useNotifications } from '@/contexts/NotificationContext'
 import LibraryWizard from '@/components/libraries/LibraryWizard'
+import MetadataSettings from '@/components/settings/MetadataSettings'
 
 const LANGUAGE_OPTIONS = [
   { code: '', label: 'Auto' },
@@ -208,6 +209,7 @@ export default function SettingsPage() {
       </section>
 
       <section className="bg-white/5 border border-white/10 rounded-3xl p-6">
+        <MetadataSettings />
       </section>
 
       <section className="grid md:grid-cols-2 gap-6">

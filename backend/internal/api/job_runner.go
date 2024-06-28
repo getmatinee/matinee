@@ -3,15 +3,17 @@ package api
 import (
 	"database/sql"
 
+	"fmt"
 	"io/fs"
 	"mime"
-
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/goflix/backend/internal/metadata"
 	"github.com/goflix/backend/internal/models"
 	"github.com/google/uuid"
 )
@@ -106,6 +108,11 @@ func (r *jobRunner) ensureMediaForFile(library *models.Library, path string) (bo
 		return false, err
 	}
 
+	// Fetch metadata if enabled
+	if mediaType == "movie" {
+		r.fetchAndApplyMovieMetadata(library, mediaID, cleaned, title)
+	}
+
 	fileInfo, err := os.Stat(cleaned)
 	var size sql.NullInt64
 	if err == nil {
@@ -193,6 +200,111 @@ func (r *jobRunner) mapLibraryMediaType(libraryType string) string {
 		return "documentary"
 	default:
 		return "other"
+	}
+}
+
+func (r *jobRunner) assetURLFromPath(baseDir, candidate string) *string {
+	candidate = strings.TrimSpace(candidate)
+	if candidate == "" {
+		return nil
+	}
+	full := candidate
+	if !filepath.IsAbs(candidate) {
+		full = filepath.Join(baseDir, candidate)
+	}
+	full = filepath.Clean(full)
+	if _, err := os.Stat(full); err != nil {
+		return nil
+	}
+	base := filepath.Clean(r.server.config.MediaPath)
+	if !strings.HasPrefix(full, base) {
+		return nil
+	}
+	relative := r.relativeFromMediaRoot(full)
+	if relative == "" {
+		return nil
+	}
+	encoded := url.QueryEscape(relative)
+	value := "/api/assets?path=" + encoded
+	return &value
+}
+
+func (r *jobRunner) getMetadataSettings(library *models.Library) models.MetadataSettings {
+	base := r.server.currentMetadataSettings()
+	if library.MetadataSettings != nil {
+		return mergeMetadataSettings(base, library.MetadataSettings)
+	}
+	return base
+}
+
+func (r *jobRunner) fetchAndApplyMovieMetadata(library *models.Library, mediaID uuid.UUID, filePath, title string) {
+	settings := r.getMetadataSettings(library)
+	if len(settings.ProviderPriority) == 0 || (len(settings.ProviderPriority) == 1 && settings.ProviderPriority[0] == "local") {
+		return
+	}
+
+	fetcher := metadata.NewMetadataFetcher(settings)
+	year := extractYearFromPath(filePath)
+	details, err := fetcher.FetchMovieMetadata(title, year)
+	if err != nil {
+		r.server.logDebug("Failed to fetch movie metadata for %s: %v", title, err)
+		return
+	}
+
+	updates := []string{}
+	args := []interface{}{mediaID}
+	argPos := 2
+
+	if details.Overview != "" {
+		updates = append(updates, fmt.Sprintf("overview = $%d", argPos))
+		args = append(args, details.Overview)
+		argPos++
+	}
+	if details.ReleaseDate != nil {
+		updates = append(updates, fmt.Sprintf("release_date = $%d", argPos))
+		args = append(args, details.ReleaseDate)
+		argPos++
+	}
+	if details.Rating != nil {
+		updates = append(updates, fmt.Sprintf("rating_average = $%d", argPos))
+		args = append(args, *details.Rating)
+		argPos++
+	}
+	if details.Runtime != nil {
+		updates = append(updates, fmt.Sprintf("duration_minutes = $%d", argPos))
+		args = append(args, *details.Runtime)
+		argPos++
+	}
+	if details.IMDBID != nil {
+		updates = append(updates, fmt.Sprintf("imdb_id = $%d", argPos))
+		args = append(args, *details.IMDBID)
+		argPos++
+	}
+	if details.ID != "" {
+		if tmdbID, err := strconv.Atoi(details.ID); err == nil {
+			updates = append(updates, fmt.Sprintf("tmdb_id = $%d", argPos))
+			args = append(args, tmdbID)
+			argPos++
+		}
+	}
+
+	if len(updates) > 0 {
+		query := fmt.Sprintf("UPDATE media SET %s, updated_at = NOW() WHERE id = $1", strings.Join(updates, ", "))
+		_, _ = r.server.db.Exec(query, args...)
+	}
+
+	if settings.WriteImages && details.PosterURL != nil {
+		imagePath := fetcher.GetImagePath(filePath, "poster", settings.StoreMode, settings.CachePath)
+		if err := fetcher.DownloadImage(*details.PosterURL, imagePath); err == nil {
+			posterURL := r.assetURLFromPath(filepath.Dir(filePath), imagePath)
+			if posterURL != nil {
+				_, _ = r.server.db.Exec("UPDATE media SET poster_url = $1 WHERE id = $2", *posterURL, mediaID)
+			}
+		}
+	}
+	if settings.WriteImages && details.BackdropURL != nil {
+		imagePath := fetcher.GetImagePath(filePath, "backdrop", settings.StoreMode, settings.CachePath)
+		_ = fetcher.DownloadImage(*details.BackdropURL, imagePath)
 	}
 }
 

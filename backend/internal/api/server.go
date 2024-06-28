@@ -3,9 +3,10 @@ package api
 import (
 	"context"
 	"database/sql"
-
+	"encoding/json"
+	"fmt"
 	"log"
-
+	"net/http"
 	"os"
 	"os/exec"
 	"strings"
@@ -16,16 +17,19 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/goflix/backend/internal/config"
 	"github.com/goflix/backend/internal/hls"
-
+	"github.com/goflix/backend/internal/metadata"
+	"github.com/goflix/backend/internal/models"
 	"github.com/google/uuid"
 )
 
 type Server struct {
-	router      *gin.Engine
-	db          *sql.DB
-	config      *config.Config
-	hlsSessions sync.Map // map[string]*hlsSession
-	hlsService  *hls.Service
+	router           *gin.Engine
+	db               *sql.DB
+	config           *config.Config
+	metadataMu       sync.RWMutex
+	metadataSettings models.MetadataSettings
+	hlsSessions      sync.Map // map[string]*hlsSession
+	hlsService       *hls.Service
 }
 
 type hlsSession struct {
@@ -98,11 +102,14 @@ func NewServer(cfg *config.Config, db *sql.DB) *Server {
 
 	server.setupRoutes()
 	server.InitializeHLSService()
+	server.loadMetadataSettings()
 	return server
 }
 
 func (s *Server) setupRoutes() {
 	api := s.router.Group("/api")
+
+	api.GET("/assets", s.serveAsset)
 
 	// New HLS endpoints
 	api.GET("/media-files/:id/hls", s.requireAuth, s.getHLSStreamURL)
@@ -113,6 +120,13 @@ func (s *Server) setupRoutes() {
 	// HLS endpoint - token in query parameter (handles stats and cleanup via resource path)
 	api.GET("/stream/hls/:sessionId/*resource", s.serveHLSResource)
 	api.DELETE("/stream/hls/:sessionId", s.requireAuth, s.cleanupHLSSessionHandler)
+	settings := api.Group("/settings", s.requireAdmin)
+	{
+		settings.GET("/metadata", s.getMetadataSettingsHandler)
+		settings.PUT("/metadata", s.updateMetadataSettingsHandler)
+		settings.POST("/metadata/test/tmdb", s.testTMDBAPIKey)
+	}
+
 	// HLS serving endpoints (public, but can add auth if needed)
 	hlsGroup := s.router.Group("/hls")
 	{
@@ -227,4 +241,192 @@ func (s *Server) logDebug(format string, args ...interface{}) {
 
 func (s *Server) healthCheck(c *gin.Context) {
 	c.JSON(200, gin.H{"status": "ok"})
+}
+
+func (s *Server) getMetadataSettingsHandler(c *gin.Context) {
+	settings := s.currentMetadataSettings()
+	sanitized := settings
+	sanitized.Providers.TMDBAPIKey = maskSecret(sanitized.Providers.TMDBAPIKey)
+	sanitized.Providers.TVDBAPIKey = maskSecret(sanitized.Providers.TVDBAPIKey)
+	sanitized.Providers.TVDBPin = maskSecret(sanitized.Providers.TVDBPin)
+	sanitized.Providers.IMDbAPIKey = maskSecret(sanitized.Providers.IMDbAPIKey)
+	c.JSON(http.StatusOK, sanitized)
+}
+
+func (s *Server) updateMetadataSettingsHandler(c *gin.Context) {
+	var payload models.MetadataSettings
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	if len(payload.ProviderPriority) == 0 {
+		payload.ProviderPriority = []string{"local", "tmdb"}
+	}
+	if payload.StoreMode == "" {
+		payload.StoreMode = "local"
+	}
+	if payload.RatingProvider == "" {
+		payload.RatingProvider = "imdb"
+	}
+
+	if err := s.persistMetadataSettings(payload); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to persist metadata settings"})
+		return
+	}
+	s.metadataMu.Lock()
+	s.metadataSettings = payload
+	s.metadataMu.Unlock()
+
+	c.JSON(http.StatusOK, gin.H{"message": "Metadata settings updated"})
+}
+
+func (s *Server) loadMetadataSettings() {
+	settings, err := s.fetchMetadataSettingsFromDB()
+	if err != nil {
+		s.logDebug("metadata settings load failed: %v", err)
+		settings = defaultMetadataSettings()
+	}
+	s.metadataMu.Lock()
+	s.metadataSettings = settings
+	s.metadataMu.Unlock()
+}
+
+func (s *Server) fetchMetadataSettingsFromDB() (models.MetadataSettings, error) {
+	var value []byte
+	err := s.db.QueryRow(`SELECT value FROM app_settings WHERE key = 'metadata'`).Scan(&value)
+	if err == sql.ErrNoRows {
+		return defaultMetadataSettings(), nil
+	}
+	if err != nil {
+		return models.MetadataSettings{}, err
+	}
+	var settings models.MetadataSettings
+	if err := json.Unmarshal(value, &settings); err != nil {
+		return models.MetadataSettings{}, err
+	}
+	return settings, nil
+}
+
+func (s *Server) persistMetadataSettings(settings models.MetadataSettings) error {
+	payload, err := json.Marshal(settings)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO app_settings (key, value, updated_at)
+		VALUES ('metadata', $1, CURRENT_TIMESTAMP)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP
+	`, payload)
+	return err
+}
+
+func (s *Server) currentMetadataSettings() models.MetadataSettings {
+	s.metadataMu.RLock()
+	defer s.metadataMu.RUnlock()
+	return s.metadataSettings
+}
+
+func defaultMetadataSettings() models.MetadataSettings {
+	return models.MetadataSettings{
+		ProviderPriority: []string{"local", "tmdb"},
+		StoreMode:        "local",
+		CachePath:        "",
+		PreferLocal:      true,
+		WriteNFO:         true,
+		WriteImages:      true,
+		SaveToLibrary:    true,
+		RatingProvider:   "imdb",
+		Providers:        models.MetadataProviderKeys{},
+	}
+}
+
+func mergeMetadataSettings(base models.MetadataSettings, override *models.MetadataLibrarySettings) models.MetadataSettings {
+	if override == nil {
+		return base
+	}
+	result := base
+	if len(override.ProviderPriority) > 0 {
+		result.ProviderPriority = override.ProviderPriority
+	}
+	if override.StoreMode != "" {
+		result.StoreMode = override.StoreMode
+	}
+	if override.CachePath != "" {
+		result.CachePath = override.CachePath
+	}
+	if override.PreferLocal != nil {
+		result.PreferLocal = *override.PreferLocal
+	}
+	if override.WriteNFO != nil {
+		result.WriteNFO = *override.WriteNFO
+	}
+	if override.WriteImages != nil {
+		result.WriteImages = *override.WriteImages
+	}
+	if override.SaveToLibrary != nil {
+		result.SaveToLibrary = *override.SaveToLibrary
+	}
+	return result
+}
+
+func maskSecret(value string) string {
+	if value == "" {
+		return ""
+	}
+	if len(value) <= 4 {
+		return "****"
+	}
+	return value[:2] + strings.Repeat("*", len(value)-4) + value[len(value)-2:]
+}
+
+// testTMDBAPIKey tests a TMDB API key by making a simple search request
+func (s *Server) testTMDBAPIKey(c *gin.Context) {
+	var payload struct {
+		APIKey string `json:"api_key" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "API key required"})
+		return
+	}
+
+	// Validate API key is not empty
+	if payload.APIKey == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "API key cannot be empty"})
+		return
+	}
+
+	// Test the API key by searching for a well-known movie
+	tmdb := metadata.NewTMDBProvider(payload.APIKey)
+	results, err := tmdb.SearchMovie("The Matrix", nil)
+	if err != nil {
+		// Check if it's an authentication error (401)
+		errMsg := err.Error()
+		if strings.Contains(errMsg, "401") {
+			c.JSON(http.StatusOK, gin.H{
+				"valid": false,
+				"error": "Invalid API key. Please check your TMDB API key.",
+			})
+			return
+		}
+		// For other errors, return as invalid but with the error message
+		c.JSON(http.StatusOK, gin.H{
+			"valid": false,
+			"error": errMsg,
+		})
+		return
+	}
+
+	if len(results) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"valid": false,
+			"error": "API key works but no results returned",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"valid":   true,
+		"message": fmt.Sprintf("API key is valid. Found %d results for test search.", len(results)),
+	})
 }
