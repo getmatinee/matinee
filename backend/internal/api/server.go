@@ -191,6 +191,14 @@ func (s *Server) setupRoutes() {
 		history.POST("", s.requireAuth, s.updateWatchHistory)
 	}
 
+	// Watchlist
+	watchlist := api.Group("/watchlist")
+	{
+		watchlist.GET("", s.requireAuth, s.getWatchlist)
+		watchlist.POST("", s.requireAuth, s.addToWatchlist)
+		watchlist.DELETE("/:id", s.requireAuth, s.removeFromWatchlist)
+	}
+
 	// Tags
 	tags := api.Group("/tags")
 	{

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"database/sql"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -77,4 +78,95 @@ func (s *Server) updateWatchHistory(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Watch history updated"})
+}
+
+func (s *Server) getWatchlist(c *gin.Context) {
+	profileIDStr := c.Query("profile_id")
+	if profileIDStr == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "profile_id required"})
+		return
+	}
+
+	profileID, err := uuid.Parse(profileIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid profile ID"})
+		return
+	}
+
+	rows, err := s.db.Query(`
+		SELECT w.id, w.profile_id, w.media_id, w.created_at,
+		       m.id, m.title, m.overview, m.release_date, m.poster_url, m.backdrop_url,
+		       m.media_type, m.rating_average, m.rating_count, m.duration_minutes
+		FROM watchlist w
+		JOIN media m ON w.media_id = m.id
+		WHERE w.profile_id = $1 ORDER BY w.created_at DESC
+	`, profileID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query watchlist"})
+		return
+	}
+	defer rows.Close()
+
+	var watchlist []models.Watchlist
+	for rows.Next() {
+		var w models.Watchlist
+		var m models.Media
+		var releaseDate sql.NullTime
+		err := rows.Scan(
+			&w.ID, &w.ProfileID, &w.MediaID, &w.CreatedAt,
+			&m.ID, &m.Title, &m.Overview, &releaseDate, &m.PosterURL, &m.BackdropURL,
+			&m.MediaType, &m.RatingAverage, &m.RatingCount, &m.DurationMinutes,
+		)
+		if err != nil {
+			continue
+		}
+		if releaseDate.Valid {
+			m.ReleaseDate = &releaseDate.Time
+		}
+		w.Media = &m
+		watchlist = append(watchlist, w)
+	}
+
+	c.JSON(http.StatusOK, watchlist)
+}
+
+func (s *Server) addToWatchlist(c *gin.Context) {
+	var req struct {
+		ProfileID uuid.UUID `json:"profile_id" binding:"required"`
+		MediaID   uuid.UUID `json:"media_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	_, err := s.db.Exec(`
+		INSERT INTO watchlist (profile_id, media_id)
+		VALUES ($1, $2)
+		ON CONFLICT (profile_id, media_id) DO NOTHING
+	`, req.ProfileID, req.MediaID)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to add to watchlist"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Added to watchlist"})
+}
+
+func (s *Server) removeFromWatchlist(c *gin.Context) {
+	id := c.Param("id")
+	watchlistID, err := uuid.Parse(id)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid watchlist ID"})
+		return
+	}
+
+	_, err = s.db.Exec("DELETE FROM watchlist WHERE id = $1", watchlistID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to remove from watchlist"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Removed from watchlist"})
 }

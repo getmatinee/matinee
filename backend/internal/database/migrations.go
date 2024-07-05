@@ -15,10 +15,12 @@ func RunMigrations(db *sql.DB) error {
 		createMediaTable,
 		createMediaFilesTable,
 		createWatchHistoryTable,
+		createWatchlistTable,
 		createTagsTable,
 		createMediaTagsTable,
 		createGenresTable,
 		createMediaGenresTable,
+		createRatingsTable,
 		createParentalControlsTable,
 		createAppSettingsTable,
 		addLibraryMetadataSettingsColumn,
@@ -213,6 +215,16 @@ CREATE TABLE IF NOT EXISTS watch_history (
 CREATE UNIQUE INDEX IF NOT EXISTS watch_history_unique_idx ON watch_history(profile_id, COALESCE(media_id, '00000000-0000-0000-0000-000000000000'::uuid), COALESCE(episode_id, '00000000-0000-0000-0000-000000000000'::uuid));
 `
 
+const createWatchlistTable = `
+CREATE TABLE IF NOT EXISTS watchlist (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(profile_id, media_id)
+);
+`
+
 const createTagsTable = `
 CREATE TABLE IF NOT EXISTS tags (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -243,6 +255,18 @@ CREATE TABLE IF NOT EXISTS media_genres (
     media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
     genre_id UUID NOT NULL REFERENCES genres(id) ON DELETE CASCADE,
     PRIMARY KEY (media_id, genre_id)
+);
+`
+
+const createRatingsTable = `
+CREATE TABLE IF NOT EXISTS ratings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    rating INTEGER CHECK (rating >= 1 AND rating <= 10),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(media_id, profile_id)
 );
 `
 

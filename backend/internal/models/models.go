@@ -123,6 +123,15 @@ type WatchHistory struct {
 	CreatedAt      time.Time  `json:"created_at"`
 }
 
+type Watchlist struct {
+	ID        uuid.UUID `json:"id"`
+	ProfileID uuid.UUID `json:"profile_id"`
+	MediaID   uuid.UUID `json:"media_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	Media *Media `json:"media,omitempty"`
+}
+
 type Tag struct {
 	ID        uuid.UUID `json:"id"`
 	Name      string    `json:"name"`
