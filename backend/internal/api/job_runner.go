@@ -1,8 +1,10 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 
+	"errors"
 	"fmt"
 	"io/fs"
 	"mime"
@@ -12,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/goflix/backend/internal/metadata"
 	"github.com/goflix/backend/internal/models"
@@ -35,6 +38,223 @@ var (
 		".jpg": {}, ".jpeg": {}, ".png": {}, ".gif": {}, ".bmp": {}, ".heic": {}, ".webp": {},
 	}
 )
+
+func newJobRunner(server *Server) *jobRunner {
+	return &jobRunner{
+		server: server,
+		quit:   make(chan struct{}),
+	}
+}
+
+func (r *jobRunner) start() {
+	go r.loop()
+}
+
+func (r *jobRunner) loop() {
+	for {
+		select {
+		case <-r.quit:
+			return
+		default:
+		}
+
+		job, err := r.claimNextJob(context.Background())
+		if err != nil {
+			r.server.logDebug("job runner: %v", err)
+			time.Sleep(time.Second)
+			continue
+		}
+
+		if job == nil {
+			select {
+			case <-r.quit:
+				return
+			case <-time.After(2 * time.Second):
+			}
+			continue
+		}
+
+		r.processJob(job)
+	}
+}
+
+func (r *jobRunner) claimNextJob(ctx context.Context) (*models.LibraryJob, error) {
+	tx, err := r.server.db.BeginTx(ctx, &sql.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	row := tx.QueryRowContext(ctx, `
+		SELECT id, library_id, job_type, status, payload, logs, created_at, updated_at, started_at, completed_at
+		FROM library_jobs
+		WHERE status = 'pending'
+		ORDER BY created_at
+		FOR UPDATE SKIP LOCKED
+		LIMIT 1
+	`)
+
+	job := &models.LibraryJob{}
+	var payload []byte
+	var logs sql.NullString
+	var startedAt, completedAt sql.NullTime
+	err = row.Scan(
+		&job.ID,
+		&job.LibraryID,
+		&job.JobType,
+		&job.Status,
+		&payload,
+		&logs,
+		&job.CreatedAt,
+		&job.UpdatedAt,
+		&startedAt,
+		&completedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	job.Payload = safeJSONMap(payload)
+	if logs.Valid {
+		logValue := logs.String
+		job.Logs = &logValue
+	}
+	if startedAt.Valid {
+		ts := startedAt.Time
+		job.StartedAt = &ts
+	}
+	if completedAt.Valid {
+		ts := completedAt.Time
+		job.CompletedAt = &ts
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE library_jobs
+		SET status = 'running', started_at = NOW(), updated_at = NOW()
+		WHERE id = $1
+	`, job.ID); err != nil {
+		return nil, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+
+	return job, nil
+}
+
+func (r *jobRunner) processJob(job *models.LibraryJob) {
+	builder := &strings.Builder{}
+	writeLog := func(format string, args ...interface{}) {
+		builder.WriteString(time.Now().UTC().Format(time.RFC3339))
+		builder.WriteString(" - ")
+		builder.WriteString(fmt.Sprintf(format, args...))
+		builder.WriteRune('\n')
+	}
+
+	var jobErr error
+	switch job.JobType {
+	case "scan":
+		writeLog("Starting scan for library %s", job.LibraryID.String())
+		jobErr = r.runScanJob(job, writeLog)
+	case "metadata_refresh":
+		writeLog("Starting metadata refresh for library %s", job.LibraryID.String())
+		jobErr = r.runMetadataRefreshJob(job, writeLog)
+	default:
+		jobErr = fmt.Errorf("unsupported job type: %s", job.JobType)
+	}
+
+	status := "completed"
+	if jobErr != nil {
+		status = "failed"
+		writeLog("Job failed: %v", jobErr)
+	} else {
+		writeLog("Job completed successfully")
+	}
+
+	if _, err := r.server.db.Exec(`
+		UPDATE library_jobs
+		SET status = $2, updated_at = NOW(), completed_at = NOW(), logs = $3
+		WHERE id = $1
+	`, job.ID, status, builder.String()); err != nil {
+		r.server.logDebug("job runner: failed to update job status: %v", err)
+	}
+}
+
+func (r *jobRunner) runScanJob(job *models.LibraryJob, logf func(string, ...interface{})) error {
+	library, err := r.server.loadLibrary(job.LibraryID)
+	if err != nil {
+		return err
+	}
+	if len(library.Paths) == 0 {
+		return errors.New("library has no content paths")
+	}
+
+	return r.scanGenericLibrary(library, logf)
+}
+
+func (r *jobRunner) runMetadataRefreshJob(job *models.LibraryJob, logf func(string, ...interface{})) error {
+	library, err := r.server.loadLibrary(job.LibraryID)
+	if err != nil {
+		return err
+	}
+
+	return r.refreshGenericLibraryMetadata(library, logf)
+}
+
+func (r *jobRunner) refreshGenericLibraryMetadata(library *models.Library, logf func(string, ...interface{})) error {
+	settings := r.getMetadataSettings(library)
+	if len(settings.ProviderPriority) == 0 || (len(settings.ProviderPriority) == 1 && settings.ProviderPriority[0] == "local") {
+		logf("Metadata refresh skipped: no external providers configured")
+		return nil
+	}
+
+	rows, err := r.server.db.Query(`
+		SELECT m.id, m.title, mf.file_path
+		FROM media m
+		JOIN media_files mf ON mf.media_id = m.id
+		WHERE m.library_id = $1 AND m.media_type = 'movie'
+		ORDER BY m.created_at
+	`, library.ID)
+	if err != nil {
+		return fmt.Errorf("failed to query media: %w", err)
+	}
+	defer rows.Close()
+
+	refreshed := 0
+	for rows.Next() {
+		var mediaID uuid.UUID
+		var title, filePath string
+		if err := rows.Scan(&mediaID, &title, &filePath); err != nil {
+			continue
+		}
+
+		// Resolve full path from media root
+		fullPath := r.resolveMediaFilePath(filePath)
+		if fullPath == "" {
+			logf("Skipping %s: file not found", title)
+			continue
+		}
+
+		logf("Refreshing metadata for: %s", title)
+		r.fetchAndApplyMovieMetadata(library, mediaID, fullPath, title)
+		refreshed++
+	}
+
+	logf("Metadata refresh complete: %d movies refreshed", refreshed)
+	return nil
+}
+
+func (r *jobRunner) resolveMediaFilePath(relativePath string) string {
+	if relativePath == "" {
+		return ""
+	}
+	// Use existing resolveLibraryPath logic which handles both absolute and relative paths
+	return r.resolveLibraryPath(relativePath)
+}
 
 func (r *jobRunner) scanGenericLibrary(library *models.Library, logf func(string, ...interface{})) error {
 	var totalFiles, newFiles int

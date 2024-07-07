@@ -82,6 +82,24 @@ export default function SettingsPage() {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const triggerScan = async (libraryId: string) => {
+    try {
+      await api.post(`/libraries/${libraryId}/scan`)
+      showNotification('success', 'Scan queued successfully')
+    } catch (error) {
+      showNotification('error', 'Failed to queue scan')
+    }
+  }
+
+  const triggerMetadataRefresh = async (libraryId: string) => {
+    try {
+      await api.post(`/libraries/${libraryId}/refresh-metadata`)
+      showNotification('success', 'Metadata refresh queued successfully')
+    } catch (error) {
+      showNotification('error', 'Failed to queue metadata refresh')
+    }
+  }
+
   return (
     <div className="space-y-10">
       <header className="rounded-3xl border border-white/10 bg-white/5 p-8 backdrop-blur">
@@ -128,6 +146,20 @@ export default function SettingsPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => triggerScan(library.id)}
+                    className="flex items-center gap-2 text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 transition"
+                    title="Scan library for new media files"
+                  >
+                    <FiRefreshCw /> Scan
+                  </button>
+                  <button
+                    onClick={() => triggerMetadataRefresh(library.id)}
+                    className="flex items-center gap-2 text-sm px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 transition text-primary-400 hover:text-primary-300"
+                    title="Refresh metadata for all media in this library"
+                  >
+                    <FiRefreshCw /> Refresh Metadata
+                  </button>
                   <button
                     onClick={() => {
                       setEditingLibrary(library)

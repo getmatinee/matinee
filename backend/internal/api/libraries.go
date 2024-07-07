@@ -3,11 +3,11 @@ package api
 import (
 	"database/sql"
 	"encoding/json"
-
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
-
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -249,6 +249,96 @@ func (s *Server) updateLibraryPaths(c *gin.Context) {
 	c.JSON(http.StatusOK, lib)
 }
 
+func (s *Server) enqueueLibraryScan(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid library ID"})
+		return
+	}
+
+	var existing uuid.UUID
+	err = s.db.QueryRow(`
+		SELECT id FROM library_jobs
+		WHERE library_id = $1 AND job_type = 'scan' AND status IN ('pending', 'running')
+		LIMIT 1
+	`, id).Scan(&existing)
+	if err != nil && err != sql.ErrNoRows {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check existing jobs"})
+		return
+	}
+	if err == nil {
+		c.JSON(http.StatusAccepted, gin.H{
+			"message": "Scan already queued",
+			"job_id":  existing,
+		})
+		return
+	}
+
+	jobID := uuid.New()
+	_, err = s.db.Exec(`
+		INSERT INTO library_jobs (id, library_id, job_type, status)
+		VALUES ($1, $2, 'scan', 'pending')
+	`, jobID, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to queue scan"})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{"message": "Scan queued", "job_id": jobID})
+}
+
+func (s *Server) refreshLibraryMetadata(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid library ID"})
+		return
+	}
+
+	// Check if library exists
+	var libraryType string
+	err = s.db.QueryRow("SELECT library_type FROM libraries WHERE id = $1", id).Scan(&libraryType)
+	if err == sql.ErrNoRows {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Library not found"})
+		return
+	}
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load library"})
+		return
+	}
+
+	// Check for existing metadata refresh job
+	var existing uuid.UUID
+	err = s.db.QueryRow(`
+		SELECT id FROM library_jobs
+		WHERE library_id = $1 AND job_type = 'metadata_refresh' AND status IN ('pending', 'running')
+		LIMIT 1
+	`, id).Scan(&existing)
+	if err != nil && err != sql.ErrNoRows {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to check existing jobs"})
+		return
+	}
+	if err == nil {
+		c.JSON(http.StatusAccepted, gin.H{
+			"message": "Metadata refresh already queued",
+			"job_id":  existing,
+		})
+		return
+	}
+
+	// Create metadata refresh job
+	jobID := uuid.New()
+	_, err = s.db.Exec(`
+		INSERT INTO library_jobs (id, library_id, job_type, status)
+		VALUES ($1, $2, 'metadata_refresh', 'pending')
+	`, jobID, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to queue metadata refresh"})
+		return
+	}
+
+	c.JSON(http.StatusAccepted, gin.H{"message": "Metadata refresh queued", "job_id": jobID})
+}
+
 type directoryResponse struct {
 	BasePath    string           `json:"base_path"`
 	CurrentPath string           `json:"current_path"`
@@ -364,6 +454,198 @@ func (s *Server) browseMediaPaths(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, resp)
+}
+
+func (s *Server) listLibraryJobs(c *gin.Context) {
+	libraryID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid library ID"})
+		return
+	}
+
+	limit := 20
+	if limitParam := c.Query("limit"); limitParam != "" {
+		if parsed, err := strconv.Atoi(limitParam); err == nil && parsed > 0 && parsed <= 100 {
+			limit = parsed
+		}
+	}
+
+	rows, err := s.db.Query(`
+		SELECT id, library_id, job_type, status, payload, logs, created_at, updated_at, started_at, completed_at
+		FROM library_jobs
+		WHERE library_id = $1
+		ORDER BY created_at DESC
+		LIMIT $2
+	`, libraryID, limit)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load jobs"})
+		return
+	}
+	defer rows.Close()
+
+	var jobs []models.LibraryJob
+	for rows.Next() {
+		var job models.LibraryJob
+		var payload []byte
+		var logs sql.NullString
+		var startedAt, completedAt sql.NullTime
+		if err := rows.Scan(
+			&job.ID,
+			&job.LibraryID,
+			&job.JobType,
+			&job.Status,
+			&payload,
+			&logs,
+			&job.CreatedAt,
+			&job.UpdatedAt,
+			&startedAt,
+			&completedAt,
+		); err != nil {
+			continue
+		}
+		job.Payload = safeJSONMap(payload)
+		if logs.Valid {
+			value := logs.String
+			job.Logs = &value
+		}
+		if startedAt.Valid {
+			ts := startedAt.Time
+			job.StartedAt = &ts
+		}
+		if completedAt.Valid {
+			ts := completedAt.Time
+			job.CompletedAt = &ts
+		}
+		jobs = append(jobs, job)
+	}
+
+	c.JSON(http.StatusOK, gin.H{"jobs": jobs})
+}
+
+func (s *Server) getLibraryJob(c *gin.Context) {
+	libraryID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid library ID"})
+		return
+	}
+	jobID, err := uuid.Parse(c.Param("jobId"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid job ID"})
+		return
+	}
+
+	var job models.LibraryJob
+	var payload []byte
+	var logs sql.NullString
+	var startedAt, completedAt sql.NullTime
+	err = s.db.QueryRow(`
+		SELECT id, library_id, job_type, status, payload, logs, created_at, updated_at, started_at, completed_at
+		FROM library_jobs
+		WHERE id = $1 AND library_id = $2
+	`, jobID, libraryID).Scan(
+		&job.ID,
+		&job.LibraryID,
+		&job.JobType,
+		&job.Status,
+		&payload,
+		&logs,
+		&job.CreatedAt,
+		&job.UpdatedAt,
+		&startedAt,
+		&completedAt,
+	)
+	if err == sql.ErrNoRows {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Job not found"})
+		return
+	} else if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load job"})
+		return
+	}
+
+	job.Payload = safeJSONMap(payload)
+	if logs.Valid {
+		value := logs.String
+		job.Logs = &value
+	}
+	if startedAt.Valid {
+		ts := startedAt.Time
+		job.StartedAt = &ts
+	}
+	if completedAt.Valid {
+		ts := completedAt.Time
+		job.CompletedAt = &ts
+	}
+
+	c.JSON(http.StatusOK, job)
+}
+
+func (s *Server) listAllJobs(c *gin.Context) {
+	status := c.Query("status")
+	limit := 20
+	if limitParam := c.Query("limit"); limitParam != "" {
+		if parsed, err := strconv.Atoi(limitParam); err == nil && parsed > 0 && parsed <= 100 {
+			limit = parsed
+		}
+	}
+
+	query := `
+		SELECT id, library_id, job_type, status, payload, logs, created_at, updated_at, started_at, completed_at
+		FROM library_jobs
+	`
+	var args []interface{}
+	nextPlaceholder := 1
+	if status != "" {
+		query += fmt.Sprintf(" WHERE status = $%d", nextPlaceholder)
+		args = append(args, status)
+		nextPlaceholder++
+	}
+	query += fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d", nextPlaceholder)
+	args = append(args, limit)
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to load jobs"})
+		return
+	}
+	defer rows.Close()
+
+	var jobs []models.LibraryJob
+	for rows.Next() {
+		var job models.LibraryJob
+		var payload []byte
+		var logs sql.NullString
+		var startedAt, completedAt sql.NullTime
+		if err := rows.Scan(
+			&job.ID,
+			&job.LibraryID,
+			&job.JobType,
+			&job.Status,
+			&payload,
+			&logs,
+			&job.CreatedAt,
+			&job.UpdatedAt,
+			&startedAt,
+			&completedAt,
+		); err != nil {
+			continue
+		}
+		job.Payload = safeJSONMap(payload)
+		if logs.Valid {
+			value := logs.String
+			job.Logs = &value
+		}
+		if startedAt.Valid {
+			t := startedAt.Time
+			job.StartedAt = &t
+		}
+		if completedAt.Valid {
+			t := completedAt.Time
+			job.CompletedAt = &t
+		}
+		jobs = append(jobs, job)
+	}
+
+	c.JSON(http.StatusOK, gin.H{"jobs": jobs})
 }
 
 func (s *Server) loadLibrary(id uuid.UUID) (*models.Library, error) {

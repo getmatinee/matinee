@@ -35,6 +35,8 @@ Open **Settings → Libraries** to add folders. In Docker, the server sees the l
 
 Configure a TMDB key in the metadata settings to look up film details and artwork.
 
+Library scans and metadata refreshes run in the background. Follow their progress in the web app.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀

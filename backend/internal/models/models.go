@@ -76,6 +76,19 @@ type LibraryPath struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type LibraryJob struct {
+	ID          uuid.UUID      `json:"id"`
+	LibraryID   uuid.UUID      `json:"library_id"`
+	JobType     string         `json:"job_type"`
+	Status      string         `json:"status"`
+	Payload     map[string]any `json:"payload"`
+	Logs        *string        `json:"logs"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+	StartedAt   *time.Time     `json:"started_at"`
+	CompletedAt *time.Time     `json:"completed_at"`
+}
+
 type MediaFile struct {
 	ID              uuid.UUID `json:"id"`
 	MediaID         uuid.UUID `json:"media_id"`

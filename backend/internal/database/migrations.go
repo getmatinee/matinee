@@ -12,6 +12,7 @@ func RunMigrations(db *sql.DB) error {
 		createProfilesTable,
 		createLibrariesTable,
 		createLibraryPathsTable,
+		createLibraryJobsTable,
 		createMediaTable,
 		createMediaFilesTable,
 		createWatchHistoryTable,
@@ -95,6 +96,22 @@ CREATE TABLE IF NOT EXISTS library_paths (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(library_id, path)
 );
+`
+
+const createLibraryJobsTable = `
+CREATE TABLE IF NOT EXISTS library_jobs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    library_id UUID NOT NULL REFERENCES libraries(id) ON DELETE CASCADE,
+    job_type VARCHAR(50) NOT NULL CHECK (job_type IN ('scan', 'metadata', 'analyze')),
+    status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    payload JSONB DEFAULT '{}'::jsonb,
+    logs TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    started_at TIMESTAMP,
+    completed_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS library_jobs_status_idx ON library_jobs (status);
 `
 
 const createMediaTable = `

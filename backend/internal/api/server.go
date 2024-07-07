@@ -26,6 +26,7 @@ type Server struct {
 	router           *gin.Engine
 	db               *sql.DB
 	config           *config.Config
+	jobs             *jobRunner
 	metadataMu       sync.RWMutex
 	metadataSettings models.MetadataSettings
 	hlsSessions      sync.Map // map[string]*hlsSession
@@ -102,6 +103,8 @@ func NewServer(cfg *config.Config, db *sql.DB) *Server {
 
 	server.setupRoutes()
 	server.InitializeHLSService()
+	server.jobs = newJobRunner(server)
+	server.jobs.start()
 	server.loadMetadataSettings()
 	return server
 }
@@ -110,6 +113,7 @@ func (s *Server) setupRoutes() {
 	api := s.router.Group("/api")
 
 	api.GET("/assets", s.serveAsset)
+	api.GET("/jobs", s.requireAdmin, s.listAllJobs)
 
 	// New HLS endpoints
 	api.GET("/media-files/:id/hls", s.requireAuth, s.getHLSStreamURL)
@@ -223,6 +227,10 @@ func (s *Server) setupRoutes() {
 		libraries.PATCH("/:id", s.requireAdmin, s.updateLibrary)
 		libraries.DELETE("/:id", s.requireAdmin, s.deleteLibrary)
 		libraries.PUT("/:id/paths", s.requireAdmin, s.updateLibraryPaths)
+		libraries.POST("/:id/scan", s.requireAdmin, s.enqueueLibraryScan)
+		libraries.POST("/:id/refresh-metadata", s.requireAdmin, s.refreshLibraryMetadata)
+		libraries.GET("/:id/jobs", s.requireAdmin, s.listLibraryJobs)
+		libraries.GET("/:id/jobs/:jobId", s.requireAdmin, s.getLibraryJob)
 		libraries.GET("/browse", s.requireAuth, s.browseMediaPaths)
 	}
 

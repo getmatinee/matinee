@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { FiMenu, FiSearch, FiServer, FiUser } from 'react-icons/fi'
 import { useAuth } from '@/contexts/AuthContext'
+import ScanNotifications from '@/components/notifications/ScanNotifications'
 
 const productName = process.env.NEXT_PUBLIC_PRODUCT_NAME || 'goFlix'
 
@@ -42,6 +43,7 @@ export default function TopBar({ onToggleNav }: { onToggleNav?: () => void }) {
 
       <div className="flex items-center gap-4">
         <StatusIcon icon={<FiServer />} label="Server healthy" />
+        {user?.is_admin && <ScanNotifications />}
         <div
           className="relative"
           onMouseEnter={() => setMenuOpen(true)}

@@ -98,7 +98,7 @@ npm run dev
    - Choose the library type (Movies, TV, Music, Photos, Other).
    - Provide a display name and metadata language.
    - Add one or more absolute folder paths (must be reachable from the backend container, e.g. `/media/movies`).
-3. Save the library and its folder paths.
+3. Save the library to queue a background scan.
 
 ### Option 2: Manual API ingestion
 
