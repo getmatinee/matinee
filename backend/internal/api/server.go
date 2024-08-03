@@ -231,6 +231,7 @@ func (s *Server) setupRoutes() {
 		libraries.POST("/:id/refresh-metadata", s.requireAdmin, s.refreshLibraryMetadata)
 		libraries.GET("/:id/jobs", s.requireAdmin, s.listLibraryJobs)
 		libraries.GET("/:id/jobs/:jobId", s.requireAdmin, s.getLibraryJob)
+		libraries.GET("/:id/recent", s.requireAuth, s.getLibraryRecentMedia)
 		libraries.GET("/browse", s.requireAuth, s.browseMediaPaths)
 	}
 
@@ -240,6 +241,14 @@ func (s *Server) setupRoutes() {
 		ratings.POST("", s.requireAuth, s.createRating)
 		ratings.PUT("/:id", s.requireAuth, s.updateRating)
 		ratings.DELETE("/:id", s.requireAuth, s.deleteRating)
+	}
+
+	// Playback state
+	playback := api.Group("/playback", s.requireAuth)
+	{
+		playback.GET("/state/:media_file_id", s.getPlaybackState)
+		playback.PUT("/state", s.updatePlaybackState)
+		playback.GET("/media/:id", s.getMediaPlaybackState)
 	}
 
 }

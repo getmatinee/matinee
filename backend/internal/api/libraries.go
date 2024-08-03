@@ -339,6 +339,52 @@ func (s *Server) refreshLibraryMetadata(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"message": "Metadata refresh queued", "job_id": jobID})
 }
 
+func (s *Server) getLibraryRecentMedia(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid library ID"})
+		return
+	}
+
+	rows, err := s.db.Query(`
+		SELECT id, title, overview, release_date, poster_url, backdrop_url,
+		       media_type, imdb_id, tmdb_id, rating_average, rating_count,
+		       duration_minutes, created_at, updated_at
+		FROM media
+		WHERE library_id = $1
+		ORDER BY created_at DESC
+		LIMIT 20
+	`, id)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query media"})
+		return
+	}
+	defer rows.Close()
+
+	var mediaList []models.Media
+	for rows.Next() {
+		var m models.Media
+		var releaseDate sql.NullTime
+		err := rows.Scan(
+			&m.ID, &m.Title, &m.Overview, &releaseDate, &m.PosterURL, &m.BackdropURL,
+			&m.MediaType, &m.IMDBID, &m.TMDBID, &m.RatingAverage, &m.RatingCount,
+			&m.DurationMinutes, &m.CreatedAt, &m.UpdatedAt,
+		)
+		if err != nil {
+			continue
+		}
+		m.LibraryID = &id
+		if releaseDate.Valid {
+			m.ReleaseDate = &releaseDate.Time
+		}
+		mediaList = append(mediaList, m)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"media": mediaList,
+	})
+}
+
 type directoryResponse struct {
 	BasePath    string           `json:"base_path"`
 	CurrentPath string           `json:"current_path"`

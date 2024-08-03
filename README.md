@@ -37,6 +37,8 @@ Configure a TMDB key in the metadata settings to look up film details and artwor
 
 Library scans and metadata refreshes run in the background. Follow their progress in the web app.
 
+The home page shows recent additions for each library. The video player remembers where you stopped.
+
 ## Contributing
 
 We would greatly appreciate all help to make this project something really cool! 🚀

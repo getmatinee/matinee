@@ -28,6 +28,7 @@ func RunMigrations(db *sql.DB) error {
 		createMediaAudioTracksTable,
 		createMediaSubtitleTracksTable,
 		alterProfilesTable,
+		createPlaybackStateTable,
 		createHLSAssetsTable,
 	}
 
@@ -183,6 +184,23 @@ CREATE INDEX IF NOT EXISTS media_subtitle_tracks_file_idx ON media_subtitle_trac
 const alterProfilesTable = `
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS preferred_audio_language VARCHAR(10);
 ALTER TABLE profiles ADD COLUMN IF NOT EXISTS preferred_subtitle_language VARCHAR(10);
+`
+
+const createPlaybackStateTable = `
+CREATE TABLE IF NOT EXISTS playback_state (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    media_file_id UUID NOT NULL REFERENCES media_files(id) ON DELETE CASCADE,
+    current_time_seconds DECIMAL(10,2) DEFAULT 0,
+    watched BOOLEAN DEFAULT FALSE,
+    last_played_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(user_id, media_file_id)
+);
+CREATE INDEX IF NOT EXISTS playback_state_user_idx ON playback_state (user_id);
+CREATE INDEX IF NOT EXISTS playback_state_media_file_idx ON playback_state (media_file_id);
+CREATE INDEX IF NOT EXISTS playback_state_last_played_idx ON playback_state (last_played_at DESC);
 `
 
 const createHLSAssetsTable = `
