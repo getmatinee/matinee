@@ -206,3 +206,19 @@ func (s *Server) getMediaPlaybackState(c *gin.Context) {
 
 	c.JSON(http.StatusOK, states)
 }
+
+func (s *Server) getMediaFileTracks(c *gin.Context) {
+	mediaFileID := c.Param("id")
+	fileID, err := uuid.Parse(mediaFileID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid media_file_id"})
+		return
+	}
+
+	audioTracks, subtitleTracks := s.loadMediaTracks(fileID)
+
+	c.JSON(http.StatusOK, gin.H{
+		"audio_tracks":    audioTracks,
+		"subtitle_tracks": subtitleTracks,
+	})
+}

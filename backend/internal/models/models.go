@@ -100,6 +100,48 @@ type MediaFile struct {
 	CreatedAt       time.Time `json:"created_at"`
 }
 
+type TVSeries struct {
+	ID            uuid.UUID  `json:"id"`
+	MediaID       uuid.UUID  `json:"media_id"`
+	TotalSeasons  int        `json:"total_seasons"`
+	TotalEpisodes int        `json:"total_episodes"`
+	Status        *string    `json:"status"`
+	FirstAirDate  *time.Time `json:"first_air_date"`
+	LastAirDate   *time.Time `json:"last_air_date"`
+	RootPath      *string    `json:"root_path"`
+}
+
+type TVSeason struct {
+	ID           uuid.UUID  `json:"id"`
+	SeriesID     uuid.UUID  `json:"series_id"`
+	SeasonNumber int        `json:"season_number"`
+	Title        *string    `json:"title"`
+	Overview     *string    `json:"overview"`
+	PosterURL    *string    `json:"poster_url"`
+	AirDate      *time.Time `json:"air_date"`
+	EpisodeCount int        `json:"episode_count"`
+	CreatedAt    time.Time  `json:"created_at"`
+	FolderPath   *string    `json:"folder_path"`
+
+	Episodes []TVEpisode `json:"episodes,omitempty"`
+}
+
+type TVEpisode struct {
+	ID              uuid.UUID            `json:"id"`
+	SeasonID        uuid.UUID            `json:"season_id"`
+	EpisodeNumber   int                  `json:"episode_number"`
+	Title           *string              `json:"title"`
+	Overview        *string              `json:"overview"`
+	StillURL        *string              `json:"still_url"`
+	AirDate         *time.Time           `json:"air_date"`
+	DurationMinutes *int                 `json:"duration_minutes"`
+	FilePath        *string              `json:"file_path"`
+	MediaFileID     *uuid.UUID           `json:"media_file_id"`
+	AudioTracks     []MediaAudioTrack    `json:"audio_tracks,omitempty"`
+	SubtitleTracks  []MediaSubtitleTrack `json:"subtitle_tracks,omitempty"`
+	CreatedAt       time.Time            `json:"created_at"`
+}
+
 type MediaAudioTrack struct {
 	ID          uuid.UUID `json:"id"`
 	MediaFileID uuid.UUID `json:"media_file_id"`

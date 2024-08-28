@@ -162,6 +162,17 @@ func (s *Server) setupRoutes() {
 		media.DELETE("/:id", s.requireAuth, s.deleteMedia)
 	}
 
+	// TV Series routes
+	tv := api.Group("/tv")
+	{
+		tv.GET("", s.listTVSeries)
+		tv.GET("/:id", s.getTVSeries)
+		tv.GET("/:id/seasons", s.getTVSeasons)
+		tv.GET("/:id/seasons/:seasonNumber/episodes", s.getTVEpisodes)
+		tv.GET("/:id/episodes/:episodeId/stream", s.streamEpisode)
+		tv.GET("/episodes/:episodeId/stream", s.streamEpisode)
+	}
+
 	// Movies routes
 	movies := api.Group("/movies")
 	{
@@ -251,6 +262,8 @@ func (s *Server) setupRoutes() {
 		playback.GET("/media/:id", s.getMediaPlaybackState)
 	}
 
+	// Media file tracks
+	api.GET("/media-files/:id/tracks", s.requireAuth, s.getMediaFileTracks)
 }
 
 func (s *Server) Start(addr string) error {

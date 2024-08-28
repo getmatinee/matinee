@@ -15,6 +15,9 @@ func RunMigrations(db *sql.DB) error {
 		createLibraryJobsTable,
 		createMediaTable,
 		createMediaFilesTable,
+		createTVSeriesTable,
+		createTVSeasonsTable,
+		createTVEpisodesTable,
 		createWatchHistoryTable,
 		createWatchlistTable,
 		createTagsTable,
@@ -27,6 +30,7 @@ func RunMigrations(db *sql.DB) error {
 		addLibraryMetadataSettingsColumn,
 		createMediaAudioTracksTable,
 		createMediaSubtitleTracksTable,
+		alterTVMetadata,
 		alterProfilesTable,
 		createPlaybackStateTable,
 		createHLSAssetsTable,
@@ -151,6 +155,14 @@ CREATE TABLE IF NOT EXISTS media_files (
 CREATE UNIQUE INDEX IF NOT EXISTS media_files_path_idx ON media_files (file_path);
 `
 
+const alterTVMetadata = `
+ALTER TABLE tv_series ADD COLUMN IF NOT EXISTS root_path TEXT;
+ALTER TABLE tv_seasons ADD COLUMN IF NOT EXISTS folder_path TEXT;
+ALTER TABLE tv_episodes ADD COLUMN IF NOT EXISTS file_path TEXT;
+ALTER TABLE tv_episodes ADD COLUMN IF NOT EXISTS media_file_id UUID REFERENCES media_files(id);
+CREATE UNIQUE INDEX IF NOT EXISTS tv_episodes_file_path_idx ON tv_episodes (file_path);
+`
+
 const createMediaAudioTracksTable = `
 CREATE TABLE IF NOT EXISTS media_audio_tracks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -235,12 +247,55 @@ const addLibraryMetadataSettingsColumn = `
 ALTER TABLE libraries ADD COLUMN IF NOT EXISTS metadata_settings JSONB DEFAULT '{}'::jsonb;
 `
 
+const createTVSeriesTable = `
+CREATE TABLE IF NOT EXISTS tv_series (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    media_id UUID NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    total_seasons INTEGER DEFAULT 0,
+    total_episodes INTEGER DEFAULT 0,
+    status VARCHAR(50),
+    first_air_date DATE,
+    last_air_date DATE,
+    UNIQUE(media_id)
+);
+`
+
+const createTVSeasonsTable = `
+CREATE TABLE IF NOT EXISTS tv_seasons (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    series_id UUID NOT NULL REFERENCES tv_series(id) ON DELETE CASCADE,
+    season_number INTEGER NOT NULL,
+    title VARCHAR(500),
+    overview TEXT,
+    poster_url VARCHAR(500),
+    air_date DATE,
+    episode_count INTEGER DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(series_id, season_number)
+);
+`
+
+const createTVEpisodesTable = `
+CREATE TABLE IF NOT EXISTS tv_episodes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    season_id UUID NOT NULL REFERENCES tv_seasons(id) ON DELETE CASCADE,
+    episode_number INTEGER NOT NULL,
+    title VARCHAR(500),
+    overview TEXT,
+    still_url VARCHAR(500),
+    air_date DATE,
+    duration_minutes INTEGER,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(season_id, episode_number)
+);
+`
+
 const createWatchHistoryTable = `
 CREATE TABLE IF NOT EXISTS watch_history (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     profile_id UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
     media_id UUID REFERENCES media(id) ON DELETE CASCADE,
-    episode_id UUID,
+    episode_id UUID REFERENCES tv_episodes(id) ON DELETE CASCADE,
     watched_seconds INTEGER DEFAULT 0,
     total_seconds INTEGER,
     completed BOOLEAN DEFAULT FALSE,
