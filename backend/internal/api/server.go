@@ -129,6 +129,7 @@ func (s *Server) setupRoutes() {
 		settings.GET("/metadata", s.getMetadataSettingsHandler)
 		settings.PUT("/metadata", s.updateMetadataSettingsHandler)
 		settings.POST("/metadata/test/tmdb", s.testTMDBAPIKey)
+		settings.POST("/metadata/test/tvdb", s.testTVDBAPIKey)
 	}
 
 	// HLS serving endpoints (public, but can add auth if needed)
@@ -299,7 +300,7 @@ func (s *Server) updateMetadataSettingsHandler(c *gin.Context) {
 	}
 
 	if len(payload.ProviderPriority) == 0 {
-		payload.ProviderPriority = []string{"local", "tmdb"}
+		payload.ProviderPriority = []string{"local", "tmdb", "tvdb"}
 	}
 	if payload.StoreMode == "" {
 		payload.StoreMode = "local"
@@ -367,7 +368,7 @@ func (s *Server) currentMetadataSettings() models.MetadataSettings {
 
 func defaultMetadataSettings() models.MetadataSettings {
 	return models.MetadataSettings{
-		ProviderPriority: []string{"local", "tmdb"},
+		ProviderPriority: []string{"local", "tmdb", "tvdb"},
 		StoreMode:        "local",
 		CachePath:        "",
 		PreferLocal:      true,
@@ -466,5 +467,47 @@ func (s *Server) testTMDBAPIKey(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"valid":   true,
 		"message": fmt.Sprintf("API key is valid. Found %d results for test search.", len(results)),
+	})
+}
+
+// testTVDBAPIKey tests a TVDB API key (PIN is optional) by attempting to authenticate
+func (s *Server) testTVDBAPIKey(c *gin.Context) {
+	var payload struct {
+		APIKey string `json:"api_key" binding:"required"`
+		Pin    string `json:"pin,omitempty"`
+	}
+	if err := c.ShouldBindJSON(&payload); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "API key required"})
+		return
+	}
+
+	// Test the API key by creating a provider and attempting authentication
+	tvdb := metadata.NewTVDBProvider(payload.APIKey, payload.Pin)
+	results, err := tvdb.SearchTV("Breaking Bad", nil)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"valid": false,
+			"error": err.Error(),
+		})
+		return
+	}
+
+	if len(results) == 0 {
+		c.JSON(http.StatusOK, gin.H{
+			"valid": false,
+			"error": "API key works but no results returned",
+		})
+		return
+	}
+
+	pinMsg := ""
+	if payload.Pin != "" {
+		pinMsg = " and PIN are"
+	} else {
+		pinMsg = " is"
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"valid":   true,
+		"message": fmt.Sprintf("API key%s valid. Found %d results for test search.", pinMsg, len(results)),
 	})
 }

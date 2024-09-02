@@ -13,6 +13,7 @@ import (
 
 type MetadataFetcher struct {
 	tmdb     *TMDBProvider
+	tvdb     *TVDBProvider
 	imdb     *IMDbProvider
 	settings models.MetadataSettings
 }
@@ -23,6 +24,9 @@ func NewMetadataFetcher(settings models.MetadataSettings) *MetadataFetcher {
 	}
 	if settings.Providers.TMDBAPIKey != "" {
 		f.tmdb = NewTMDBProvider(settings.Providers.TMDBAPIKey)
+	}
+	if settings.Providers.TVDBAPIKey != "" {
+		f.tvdb = NewTVDBProvider(settings.Providers.TVDBAPIKey, settings.Providers.TVDBPin)
 	}
 	if settings.RatingProvider == "imdb" {
 		f.imdb = NewIMDbProvider()
@@ -51,6 +55,8 @@ func (f *MetadataFetcher) FetchMovieMetadata(title string, year *int) (*MovieDet
 				}
 			}
 			return details, nil
+		case "tvdb":
+			continue
 		}
 	}
 	return nil, fmt.Errorf("no metadata found for movie: %s", title)
@@ -77,6 +83,24 @@ func (f *MetadataFetcher) FetchTVMetadata(title string, year *int) (*TVDetails, 
 				}
 			}
 			return details, nil
+		case "tvdb":
+			if f.tvdb == nil {
+				continue
+			}
+			results, err := f.tvdb.SearchTV(title, year)
+			if err != nil || len(results) == 0 {
+				continue
+			}
+			details, err := f.tvdb.GetTVDetails(results[0].ID)
+			if err != nil {
+				continue
+			}
+			if f.settings.RatingProvider == "imdb" && details.IMDBID != nil && f.imdb != nil {
+				if rating, err := f.imdb.GetRating(*details.IMDBID); err == nil {
+					details.Rating = &rating.Value
+				}
+			}
+			return details, nil
 		}
 	}
 	return nil, fmt.Errorf("no metadata found for TV series: %s", title)
@@ -93,6 +117,8 @@ func (f *MetadataFetcher) FetchEpisodeMetadata(seriesID string, seasonNumber, ep
 			if err == nil {
 				return details, nil
 			}
+		case "tvdb":
+			continue
 		}
 	}
 	return nil, fmt.Errorf("no metadata found for episode")

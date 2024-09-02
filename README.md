@@ -39,7 +39,7 @@ Library scans and metadata refreshes run in the background. Follow their progres
 
 The home page shows recent additions for each library. The video player remembers where you stopped.
 
-TV libraries group episodes by series and season.
+TV libraries group episodes by series and season. Configure a TVDB key to look up series metadata.
 
 ## Contributing
 
