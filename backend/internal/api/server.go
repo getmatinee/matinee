@@ -205,6 +205,7 @@ func (s *Server) setupRoutes() {
 	{
 		history.GET("", s.requireAuth, s.getWatchHistory)
 		history.POST("", s.requireAuth, s.updateWatchHistory)
+		history.GET("/continue", s.requireAuth, s.getContinueWatching)
 	}
 
 	// Watchlist
@@ -260,6 +261,7 @@ func (s *Server) setupRoutes() {
 	{
 		playback.GET("/state/:media_file_id", s.getPlaybackState)
 		playback.PUT("/state", s.updatePlaybackState)
+		playback.GET("/recent", s.getRecentPlayback)
 		playback.GET("/media/:id", s.getMediaPlaybackState)
 	}
 

@@ -1,45 +1,146 @@
 # goFlix - Self-Hosted Media Server
 
-goFlix is a self-hosted media server written in Go.
+> **⚠️ Early Development State**  
+> This project is in a very early development state. It aims to become a fast, clean, free, and open-source replacement for Plex (and potentially Emby/Jellyfin). Currently, basic registration and authentication work, but there are known issues with HLS streaming that are being actively worked on. After streaming is stabilized, the next priorities are poster update mechanisms and permissions management for multiple users.  
 
-## Development setup
+A powerful, self-hosted media server built with Go and PostgreSQL, featuring a modern responsive web interface. goFlix rivals popular platforms like Plex while giving you complete control over your data / media library.
 
-Use Go 1.21 or later and PostgreSQL 14 or later. Set `DATABASE_URL` to the connection string for an existing database. The server runs migrations at startup. Set `JWT_SECRET` to a random secret before starting the server. Install FFmpeg and ffprobe for media files.
+## Features
 
-```sh
-cd backend
-go run ./cmd/server
+### Core Experience
+- **Admin-first onboarding**: The first visit displays a secure admin setup flow before enabling the rest of the app.
+- **Modern cockpit UI**: Global search, real-time status icons, and a collapsible library navigation system inspired by premium media servers.
+- **PostgreSQL backend** paired with a scalable Go API (Gin) for users, profiles, libraries, background jobs, and watch history.
+- **Library management**: Create movie/TV/music/photo libraries, assign folders, configure scanners/agents, and queue scan jobs.
+- **Responsive Next.js frontend** with a dashboard-style layout, continue-watching rail, and hero sections per library.
+- **In-browser playback** with resume progress, watchlists, and ratings.
+
+### Future Features
+- Native mobile apps (iOS/Android)
+- Offline content download
+- User forums
+- Community features
+
+## Architecture
+
+- **Backend**: Go (Gin framework)
+- **Database**: PostgreSQL
+- **Frontend**: Next.js (React)
+- **Deployment**: Docker containers
+
+## Quick Start
+
+### Prerequisites
+- Docker and Docker Compose
+- PostgreSQL 14+ (or use the provided Docker setup)
+
+### Installation
+
+1. Clone the repository:
+```bash
+git clone <repository-url>
+cd goflix
 ```
 
-The API listens on [localhost:8080](http://localhost:8080/api/health) by default.
+2. Configure environment variables:
+```bash
+printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)" >> .env
+```
 
-To run the Next.js web app, open a second terminal at the repository root and use Node.js 20.
+3. Start with Docker Compose:
+```bash
+docker-compose up -d
+```
 
-```sh
+Or use the Makefile helpers:
+```bash
+make build   # Build backend & frontend images
+make up      # Start postgres + backend + frontend
+make logs    # Tail service logs
+make down    # Stop containers
+```
+
+4. First-run admin setup:
+- Visit http://localhost:3000 - the login page automatically switches to the “Create Admin Account” form until an admin exists.
+- After the first admin is created, the standard login form is shown for any additional users (user invite UI coming soon).
+
+### Manual Setup
+
+1. Set up PostgreSQL database
+2. Start the backend (migrations run automatically on startup):
+```bash
+cd backend
+go run cmd/server/main.go
+```
+
+4. Start the frontend:
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-Open [the login page](http://localhost:3000/login) to create the first administrator account or sign in.
+## Configuration
 
-## Docker Compose
+### Environment Variables
 
-Set `JWT_SECRET` in a local `.env` file. Run `docker-compose up --build` from the repository root to start PostgreSQL, the Go server and the web app together.
+Create a `.env` file in the root directory:
 
-See the [setup guide](docs/SETUP.md) for configuration and `make help` for the available commands.
+```env
+DATABASE_URL=postgres://goflix:goflix@localhost:5432/goflix?sslmode=disable
+PORT=8080
+JWT_SECRET=super-secret-change-me
+MEDIA_PATH=/media
+NEXT_PUBLIC_API_URL=http://localhost:8080/api
+CORS_ORIGIN=http://localhost:3000
+DEBUG=false
+NEXT_PUBLIC_DEBUG=false
+WRITE_NFO_METADATA=false
+TRANSCODER_PATH=ffmpeg
+PRODUCT_NAME=goFlix
+NEXT_PUBLIC_PRODUCT_NAME=goFlix
+```
 
-## Libraries
+- `DATABASE_URL`: PostgreSQL connection string
+- `JWT_SECRET`: Secret key for JWT tokens (must be strong in production)
+- `MEDIA_PATH`: Host path mounted into the backend container for media scanning/streaming
+- `NEXT_PUBLIC_API_URL`: Frontend -> backend base URL
+- `CORS_ORIGIN`: Allowed origin for browser requests
+- `DEBUG`: Enables verbose backend logging and relaxed guards when `true`
+- `NEXT_PUBLIC_DEBUG`: Enables verbose client-side logging when `true`
+- `WRITE_NFO_METADATA`: When `true`, missing season/episode `.nfo` files are generated alongside your media
+- `TRANSCODER_PATH`: Location of the FFmpeg binary used for adaptive streaming
 
-Open **Settings → Libraries** to add folders. In Docker, the server sees the local `media` directory at `/media`.
+## Project Structure
 
-Configure a TMDB key in the metadata settings to look up film details and artwork.
+```
+goflix/
+├── backend/          # Go backend API
+│   ├── cmd/         # Application entry points
+│   ├── internal/    # Internal packages
+│   │   ├── api/     # HTTP handlers
+│   │   ├── config/  # Configuration
+│   │   ├── database/# Database migrations
+│   │   └── models/  # Data models
+│   └── Dockerfile
+├── frontend/         # Next.js frontend
+│   ├── app/         # Next.js app directory
+│   ├── components/  # React components
+│   ├── lib/         # Utilities
+│   └── Dockerfile
+├── docs/            # Documentation
+├── media/           # Media files directory (mount your media here)
+├── docker-compose.yml
+└── Makefile         # Convenience commands
+```
 
-Library scans and metadata refreshes run in the background. Follow their progress in the web app.
+## Documentation
 
-The home page shows recent additions for each library. The video player remembers where you stopped.
-
-TV libraries group episodes by series and season. Configure a TVDB key to look up series metadata. Open a series and select a season to play an episode.
+See [docs/](docs/) for detailed references:
+- [API endpoints](docs/API.md) - authentication, media, libraries, watchlists, ratings.
+- [Setup guide](docs/SETUP.md) - Docker vs manual install, media ingestion, troubleshooting.
+- Database schema lives in `backend/internal/database/migrations.go` and now covers libraries, paths, and scan jobs.
+- Mobile client integration & transcoder docs are being tracked for the next milestone.
 
 ## Contributing
 

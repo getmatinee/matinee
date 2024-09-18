@@ -3,7 +3,7 @@ package api
 import (
 	"database/sql"
 	"net/http"
-
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -130,6 +130,144 @@ func (s *Server) updatePlaybackState(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"status": "updated"})
+}
+
+func (s *Server) getRecentPlayback(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+		return
+	}
+
+	limit := c.DefaultQuery("limit", "20")
+	limitInt := 20
+	if parsed, err := strconv.Atoi(limit); err == nil && parsed > 0 && parsed <= 100 {
+		limitInt = parsed
+	}
+
+	userUUID, ok := userID.(string)
+	if !ok {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid user ID"})
+		return
+	}
+	parsedUserID, err := uuid.Parse(userUUID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Invalid user ID"})
+		return
+	}
+
+	// Get unfinished items (not watched) within the last 60 days.
+	// For TV series we also allow recently completed episodes so we can point to the next unwatched one.
+	rows, err := s.db.Query(`
+		SELECT 
+			ps.media_file_id,
+			ps.current_time_seconds,
+			ps.watched,
+			ps.last_played_at,
+			mf.media_id,
+			m.title,
+			m.poster_url,
+			m.media_type
+		FROM playback_state ps
+		JOIN media_files mf ON ps.media_file_id = mf.id
+		JOIN media m ON mf.media_id = m.id
+		WHERE ps.user_id = $1
+			AND ps.last_played_at > NOW() - INTERVAL '60 days'
+			AND (
+				ps.watched = false OR 
+			    (m.media_type = 'tv_series' AND ps.watched = true)
+			)
+		ORDER BY ps.last_played_at DESC
+		LIMIT $2
+	`, parsedUserID, limitInt)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Database error"})
+		return
+	}
+	defer rows.Close()
+
+	type RecentItem struct {
+		MediaFileID        string    `json:"media_file_id"`
+		CurrentTimeSeconds float64   `json:"current_time_seconds"`
+		Watched            bool      `json:"watched"`
+		LastPlayedAt       time.Time `json:"last_played_at"`
+		MediaID            string    `json:"media_id"`
+		Title              string    `json:"title"`
+		PosterURL          *string   `json:"poster_url"`
+		MediaType          string    `json:"media_type"`
+	}
+
+	var items []RecentItem
+	processedMediaIDs := make(map[string]bool) // Track processed media to avoid duplicates
+
+	for rows.Next() {
+		var item RecentItem
+		var posterURL sql.NullString
+		err := rows.Scan(
+			&item.MediaFileID,
+			&item.CurrentTimeSeconds,
+			&item.Watched,
+			&item.LastPlayedAt,
+			&item.MediaID,
+			&item.Title,
+			&posterURL,
+			&item.MediaType,
+		)
+		if err != nil {
+			continue
+		}
+		if posterURL.Valid {
+			item.PosterURL = &posterURL.String
+		}
+
+		// For TV series that are marked as watched, check if there's a next unwatched episode
+		if item.MediaType == "tv_series" && item.Watched {
+			mediaID, err := uuid.Parse(item.MediaID)
+			if err == nil {
+				// Check if last played was within 60 days
+				sixtyDaysAgo := time.Now().AddDate(0, 0, -60)
+				if item.LastPlayedAt.After(sixtyDaysAgo) {
+					// Find next unwatched episode
+					var nextEpisodeFileID sql.NullString
+					err := s.db.QueryRow(`
+						SELECT te.media_file_id::text
+						FROM tv_episodes te
+						JOIN tv_seasons ts ON te.season_id = ts.id
+						JOIN tv_series tvs ON ts.series_id = tvs.id
+						WHERE tvs.media_id = $1
+						  AND te.media_file_id IS NOT NULL
+						  AND NOT EXISTS (
+							  SELECT 1 FROM playback_state ps2
+							  WHERE ps2.media_file_id = te.media_file_id
+							    AND ps2.user_id = $2
+							    AND ps2.watched = true
+						  )
+						ORDER BY ts.season_number, te.episode_number
+						LIMIT 1
+					`, mediaID, parsedUserID).Scan(&nextEpisodeFileID)
+
+					if err == nil && nextEpisodeFileID.Valid {
+						// Use next unwatched episode
+						item.MediaFileID = nextEpisodeFileID.String
+						item.CurrentTimeSeconds = 0
+						item.Watched = false
+					} else {
+						// Fully watched with no upcoming episodes - skip showing it in recents
+						continue
+					}
+				}
+			}
+		}
+
+		// Avoid duplicates - only add if we haven't seen this media_id yet
+		if !processedMediaIDs[item.MediaID] {
+			items = append(items, item)
+			processedMediaIDs[item.MediaID] = true
+		}
+	}
+
+	c.JSON(http.StatusOK, items)
 }
 
 func (s *Server) getMediaPlaybackState(c *gin.Context) {

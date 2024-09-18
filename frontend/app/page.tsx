@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
+import ContinueWatching from '@/components/ContinueWatching'
 import MediaGrid from '@/components/MediaGrid'
+import VideoPlayerModal from '@/components/player/VideoPlayerModal'
 import { api } from '@/lib/api'
 
 interface Library {
@@ -13,7 +15,16 @@ interface Library {
 export default function Home() {
   const [libraries, setLibraries] = useState<Library[]>([])
   const [libraryMedia, setLibraryMedia] = useState<Record<string, any[]>>({})
+  const [recentPlayback, setRecentPlayback] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
+  const [playerOpen, setPlayerOpen] = useState(false)
+  const [playerMedia, setPlayerMedia] = useState<{
+    mediaFileId: string
+    title: string
+    audioTracks: any[]
+    subtitleTracks: any[]
+    startTime?: number
+  } | null>(null)
   const fetchingRef = useRef(false)
 
   useEffect(() => {
@@ -51,6 +62,17 @@ export default function Home() {
           setLibraryMedia(mediaEntries)
         }
 
+        // Fetch recently played content
+        try {
+          const { data: recentData } = await api.get('/playback/recent?limit=20')
+          if (!cancelled) {
+            setRecentPlayback(recentData || [])
+          }
+        } catch (err) {
+          if (!cancelled) {
+            console.error('Failed to fetch recent playback', err)
+          }
+        }
       } catch (error) {
         if (!cancelled) {
           console.error('Failed to fetch libraries:', error)
@@ -73,6 +95,78 @@ export default function Home() {
   return (
     <div className="space-y-12">
       <Hero />
+      {recentPlayback.length > 0 && (
+        <section className="space-y-4">
+          <h2 className="text-2xl font-semibold">Recently Played</h2>
+          <MediaGrid 
+            media={recentPlayback.map((item) => ({
+              id: item.media_id,
+              title: item.title,
+              poster_url: item.poster_url,
+              media_type: item.media_type,
+              playback_state: {
+                current_time_seconds: item.current_time_seconds,
+                watched: item.watched,
+              },
+            }))}
+            onPlay={async (item) => {
+              try {
+                // Recent playback already includes media_file_id
+                const recentItem = recentPlayback.find(r => r.media_id === item.id)
+                let mediaFileId: string | undefined
+                let audioTracks: any[] = []
+                let subtitleTracks: any[] = []
+                
+                if (recentItem?.media_file_id) {
+                  mediaFileId = recentItem.media_file_id
+                  // Get tracks for this file
+                  try {
+                    const tracksRes = await api.get(`/media-files/${mediaFileId}/tracks`)
+                    audioTracks = tracksRes.data.audio_tracks || []
+                    subtitleTracks = tracksRes.data.subtitle_tracks || []
+                  } catch (e) {
+                    console.log('Could not fetch tracks, will use defaults')
+                  }
+                } else {
+                  // Fallback: get media details
+                  const mediaType = item.media_type === 'tv_series' ? 'tv' : item.media_type === 'movie' ? 'movies' : 'documentaries'
+                  const mediaRes = await api.get(`/${mediaType}/${item.id}`)
+                  const media = mediaRes.data
+                  
+                  if (media.files && media.files.length > 0) {
+                    mediaFileId = media.files[0].id
+                    // Get tracks for this file
+                    if (mediaFileId) {
+                      try {
+                        const tracksRes = await api.get(`/media-files/${mediaFileId}/tracks`)
+                        audioTracks = tracksRes.data.audio_tracks || []
+                        subtitleTracks = tracksRes.data.subtitle_tracks || []
+                      } catch (e) {
+                        console.log('Could not fetch tracks, will use defaults')
+                      }
+                    }
+                  }
+                }
+                
+                if (mediaFileId) {
+                  setPlayerMedia({
+                    mediaFileId,
+                    title: item.title,
+                    audioTracks,
+                    subtitleTracks,
+                    startTime: item.playback_state?.current_time_seconds,
+                  })
+                  setPlayerOpen(true)
+                }
+              } catch (error) {
+                console.error('Failed to open player', error)
+              }
+            }}
+          />
+        </section>
+      )}
+      <ContinueWatching />
+
       {loading && (
         <div className="text-center py-10 text-white/50">Loading your libraries...</div>
       )}
@@ -102,6 +196,18 @@ export default function Home() {
         </section>
       ))}
       
+      <VideoPlayerModal
+        open={playerOpen && playerMedia !== null}
+        onClose={() => {
+          setPlayerOpen(false)
+          setPlayerMedia(null)
+        }}
+        title={playerMedia?.title || ''}
+        mediaFileId={playerMedia?.mediaFileId}
+        audioTracks={playerMedia?.audioTracks || []}
+        subtitleTracks={playerMedia?.subtitleTracks || []}
+        startTime={playerMedia?.startTime}
+      />
     </div>
   )
 }

@@ -5,8 +5,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/goflix/backend/internal/models"
 	"github.com/google/uuid"
+	"github.com/goflix/backend/internal/models"
 )
 
 func (s *Server) getWatchHistory(c *gin.Context) {
@@ -64,7 +64,7 @@ func (s *Server) updateWatchHistory(c *gin.Context) {
 		AND COALESCE(media_id, '00000000-0000-0000-0000-000000000000'::uuid) = COALESCE($2, '00000000-0000-0000-0000-000000000000'::uuid)
 		AND COALESCE(episode_id, '00000000-0000-0000-0000-000000000000'::uuid) = COALESCE($3, '00000000-0000-0000-0000-000000000000'::uuid)
 	`, h.ProfileID, h.MediaID, h.EpisodeID)
-
+	
 	if err == nil {
 		_, err = s.db.Exec(`
 			INSERT INTO watch_history (profile_id, media_id, episode_id, watched_seconds, total_seconds, completed)
@@ -78,6 +78,60 @@ func (s *Server) updateWatchHistory(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"message": "Watch history updated"})
+}
+
+func (s *Server) getContinueWatching(c *gin.Context) {
+	profileIDStr := c.Query("profile_id")
+	if profileIDStr == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "profile_id required"})
+		return
+	}
+
+	profileID, err := uuid.Parse(profileIDStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid profile ID"})
+		return
+	}
+
+	rows, err := s.db.Query(`
+		SELECT wh.id, wh.profile_id, wh.media_id, wh.episode_id, wh.watched_seconds, wh.total_seconds,
+		       wh.completed, wh.last_watched_at, wh.created_at,
+		       m.title, m.poster_url, m.media_type
+		FROM watch_history wh
+		JOIN media m ON wh.media_id = m.id
+		WHERE wh.profile_id = $1 AND wh.completed = false
+		ORDER BY wh.last_watched_at DESC
+		LIMIT 20
+	`, profileID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to query continue watching"})
+		return
+	}
+	defer rows.Close()
+
+	type ContinueWatchingItem struct {
+		models.WatchHistory
+		Title     string  `json:"title"`
+		PosterURL *string `json:"poster_url"`
+		MediaType string  `json:"media_type"`
+	}
+
+	var items []ContinueWatchingItem
+	for rows.Next() {
+		var item ContinueWatchingItem
+		err := rows.Scan(
+			&item.ID, &item.ProfileID, &item.MediaID, &item.EpisodeID,
+			&item.WatchedSeconds, &item.TotalSeconds, &item.Completed,
+			&item.LastWatchedAt, &item.CreatedAt,
+			&item.Title, &item.PosterURL, &item.MediaType,
+		)
+		if err != nil {
+			continue
+		}
+		items = append(items, item)
+	}
+
+	c.JSON(http.StatusOK, items)
 }
 
 func (s *Server) getWatchlist(c *gin.Context) {
@@ -170,3 +224,4 @@ func (s *Server) removeFromWatchlist(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"message": "Removed from watchlist"})
 }
+
