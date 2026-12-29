@@ -6,7 +6,7 @@ Patches are welcome, from a typo in a translation to a new metadata provider. Ma
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) gets you from a clone to a running server and web app. You need Go 1.27.1 or newer and Node 24. The default database is an embedded SQLite file, so nothing else has to run. PostgreSQL only matters when you touch the PostgreSQL dialect, and the dev compose stack carries one behind a profile for that.
 
-The project is split into component repositories: `matinee-server` (Go backend), `matinee-web` (Next.js), `matinee-ffmpeg`, `matinee-container`, the apps, the plugins and the packaging repos. This repository ties them together and holds the product documentation. `scripts/dev-setup.sh` clones the components into their workspace paths. Open a pull request against the repository that owns the code you change. A release tags `matinee-server` and `matinee-web` with the same `vX.Y.Z`.
+The project is split into component repositories: `matinee-server` (Go backend), `matinee-web` (Next.js), `matinee-ffmpeg`, `matinee-container`, the apps, the plugins and the packaging repos. This repository ties them together and holds the product documentation. `scripts/dev-setup.sh` clones the components into their workspace paths. Open a pull request against the `dev` branch of the repository that owns the code you change. `main` only receives merges from `dev`, and releases are tagged there. A release tags `matinee-server` and `matinee-web` with the same `vX.Y.Z`.
 
 ## Before you open a pull request
 

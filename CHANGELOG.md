@@ -1,10 +1,12 @@
 # Changelog
 
-[Unreleased](#unreleased) | [Changes without a confirmed release](#changes-without-a-confirmed-release) | [Internal builds](#internal-builds) | [Early goFlix history](#early-goflix-history)
+[Unreleased](#unreleased) | [2.3.0](#230---2026-12-29) | [Changes without a confirmed release](#changes-without-a-confirmed-release) | [Internal builds](#internal-builds) | [Early goFlix history](#early-goflix-history)
 
 ## [Unreleased]
 
-Matinee 2.3.0 is planned as the first public release. These notes cover the transition from private builds to the public version.
+## [2.3.0] - 2026-12-29
+
+Matinee 2.3.0 is the first public release. These notes cover the transition from private builds to the public version.
 
 ### Phones, tablets and TVs
 
