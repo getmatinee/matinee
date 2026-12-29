@@ -45,6 +45,9 @@ test('shared Linux package units and configuration agree', needsCheckouts, () =>
   }
   assert.equal(afterHeader(packageFile('matinee-deb', 'fetch-source.sh')),
     afterHeader(packageFile('matinee-win', 'fetch-source.sh')), 'matinee-win/fetch-source.sh')
+  for (const component of ['matinee-deb', 'matinee-win']) {
+    assert.equal(packageFile(component, 'tests/install.mjs'), packageFile('matinee-rpm', 'tests/install.mjs'), component + '/tests/install.mjs')
+  }
 })
 
 test('every default for the FFmpeg image names one version, and each package README names the commit its fetch script pins', needsCheckouts, () => {
@@ -308,16 +311,9 @@ test('every build and CI file pins the same Node.js release', needsCheckouts, ()
     '_dev/matinee-clients/scripts/build-apk-container.sh': /^ {4}NODE_VERSION="([0-9.]+)"$/m,
     '_dev/matinee-clients/.gitea/workflows/build.yml': /node-version: ([0-9.]+)$/m,
     '_dev/matinee-clients/.github/workflows/build-android.yml': /node-version: ([0-9.]+)$/m,
-    '_dev/matinee-tv/scripts/build-apk-container.sh': /^ {4}NODE_VERSION="([0-9.]+)"$/m,
-    '_dev/matinee-mobile/scripts/build-apk-container.sh': /^ {4}NODE_VERSION="([0-9.]+)"$/m,
-    '.gitea/workflows/test.yml': /node-version: ([0-9.]+)$/m,
+    '.github/workflows/ci.yml': /node-version: ([0-9.]+)$/m,
     'matinee-web/.github/workflows/ci.yml': /node-version: ([0-9.]+)$/m,
     'matinee-server/.github/workflows/ci.yml': /node-version: ([0-9.]+)$/m,
-    '_dev/matinee-tv/.gitea/workflows/build.yml': /node-version: ([0-9.]+)$/m,
-    '_dev/matinee-tv/.github/workflows/build-tv-app.yml': /node-version: ([0-9.]+)$/m,
-    '_dev/matinee-mobile/.gitea/workflows/build.yml': /node-version: ([0-9.]+)$/m,
-    '_dev/matinee-mobile/.gitea/workflows/ios.yml': /node-version: ([0-9.]+)$/m,
-    '_dev/matinee-mobile/.github/workflows/build.yml': /node-version: ([0-9.]+)$/m,
   }
   const versions = new Set()
   for (const [file, pattern] of Object.entries(pins)) {
@@ -331,41 +327,21 @@ test('every build and CI file pins the same Node.js release', needsCheckouts, ()
 })
 
 test('the Android builds verify their Node archive like the shared fetch-node helper', needsCheckouts, () => {
-  for (const repo of ['matinee-tv', 'matinee-clients']) {
-    const tv = packageFile(repo, 'scripts/build-apk-container.sh')
-    assert.match(tv, /curl -fsSL "https:\/\/nodejs\.org\/dist\/v\$NODE_VERSION\/SHASUMS256\.txt"/)
-    assert.match(tv, /awk -v archive="\$ARCHIVE" "\\\$2 == archive" \/tmp\/node-shasums \| sha256sum -c -/)
-  }
+  const clients = packageFile('matinee-clients', 'scripts/build-apk-container.sh')
+  assert.match(clients, /curl -fsSL "https:\/\/nodejs\.org\/dist\/v\$NODE_VERSION\/SHASUMS256\.txt"/)
+  assert.match(clients, /awk -v archive="\$ARCHIVE" "\\\$2 == archive" \/tmp\/node-shasums \| sha256sum -c -/)
   for (const component of ['matinee-rpm', 'matinee-deb', 'matinee-win']) {
     assert.match(packageFile(component, 'build.sh'), /sh SOURCES\/fetch-node\.sh "\$NODE_VERSION" /, component)
     assert.doesNotMatch(packageFile(component, 'build.sh'), /nodejs\.org/, component)
   }
-  assert.match(workspaceFile('_dev/matinee-mobile/scripts/build-apk-container.sh'), /sh \/repo\/matinee-web\/scripts\/fetch-node\.sh /)
   assert.doesNotMatch(packageFile('matinee-win', 'containers/Containerfile'), /nodejs\.org/)
 })
 
-test('the unified and archived Android builds keep their resource caps and failure handling', needsCheckouts, () => {
-  const tv = workspaceFile('_dev/matinee-tv/scripts/build-apk-container.sh')
+test('the Android build passes the upload key safely and removes a failed container', needsCheckouts, () => {
   const clients = packageFile('matinee-clients', 'scripts/build-apk-container.sh')
-  const phone = workspaceFile('_dev/matinee-mobile/scripts/build-apk-container.sh')
   assert.match(clients, /:\/keystore\/upload\.keystore:ro,Z"/)
   assert.match(clients, /-e MATINEE_UPLOAD_KEYSTORE_PASSWORD\n/)
   assert.match(clients, /if \[ "\$rc" != "0" \]; then\n  podman rm -f "\$APP-build"[^]*?exit "\$rc"\nfi/)
-  const blocks = [
-    ['IMAGE="${BUILD_IMAGE:-', '\n'],
-    ['BUILD_MEMORY_MB="${BUILD_MEMORY_MB:-', 'BUILD_MIN_FREE_MB="${BUILD_MIN_FREE_MB:-$BUILD_MEMORY_MB}"'],
-    ['if [ "${BUILD_SKIP_PREFLIGHT:-0}" != "1" ]; then', 'run_prefix+=(ionice -c 3)'],
-    ['    -v "$(cd "$(dirname "$MATINEE_UPLOAD_KEYSTORE")" && pwd):/keystore:ro,Z"', '    -e "MATINEE_UPLOAD_KEY_PASSWORD=${MATINEE_UPLOAD_KEY_PASSWORD:-}"'],
-    ['  --init \\', '  --pids-limit "$BUILD_PIDS_LIMIT" \\'],
-    ['if [ "$rc" != "0" ]; then', '  exit "$rc"\nfi'],
-  ]
-  const normalize = (text) => text.replace(/matinee-(tv|mobile|clients)-build/g, 'BUILD').replace(/^BUILD_NODE_MAX_OLD_SPACE_MB=.*\n/m, '')
-  for (const [first, last] of blocks) {
-    if (!first.includes('MATINEE_UPLOAD_KEYSTORE') && !first.includes('$rc')) {
-      assert.equal(normalize(between(clients, first, last, 'clients')), normalize(between(tv, first, last, 'TV')), first)
-    }
-    assert.equal(normalize(between(tv, first, last, 'TV')), normalize(between(phone, first, last, 'phone')), first)
-  }
 })
 
 test('the package builds derive the FFmpeg cache key the same way from the recipe they run', needsCheckouts, () => {

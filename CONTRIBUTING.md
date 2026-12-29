@@ -6,7 +6,7 @@ Patches are welcome, from a typo in a translation to a new metadata provider. Ma
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) gets you from a clone to a running server and web app. You need Go 1.27.1 or newer and Node 24. The default database is an embedded SQLite file, so nothing else has to run. PostgreSQL only matters when you touch the PostgreSQL dialect, and the dev compose stack carries one behind a profile for that.
 
-The project is split into component repositories: `matinee-server` (Go backend), `matinee-web` (Next.js), `matinee-ffmpeg`, `matinee-container`, the apps, the plugins and the packaging repos. This repository ties them together and holds the product documentation. `scripts/dev-setup.sh` clones the components into their workspace paths. Open a pull request against the repository that owns the code you change. A release tags `matinee-server` and `matinee-web` with the same `vX.Y.Z`.
+The project is split into component repositories: `matinee-server` (Go backend), `matinee-web` (Next.js), `matinee-ffmpeg`, `matinee-container`, the apps, the plugins and the packaging repos. This repository ties them together and holds the product documentation. `scripts/dev-setup.sh` clones the components into their workspace paths. Open a pull request against the `dev` branch of the repository that owns the code you change. `main` only receives merges from `dev`, and releases are tagged there. A release tags `matinee-server` and `matinee-web` with the same `vX.Y.Z`.
 
 ## Before you open a pull request
 
@@ -17,7 +17,7 @@ make lint
 make test
 ```
 
-`make lint` builds and vets the backend, runs gofmt and golangci-lint, checks for unreachable Go code and unused exports of the web app and of the apps in `_dev/matinee-tv` and `_dev/matinee-clients`, and runs our own checkers for source comments, translations and UI primitives. When one of those checkers complains, its message names the file, the line and the rule. `make test` runs the Go tests, the typechecks and test suites of the web app and of the apps in `_dev/matinee-tv` and `_dev/matinee-clients`, the plugin tests and the packaging tests.
+`make lint` builds and vets the backend, runs gofmt and golangci-lint, checks for unreachable Go code and unused exports of the web app and of the apps in `_dev/matinee-clients`, and runs our own checkers for source comments, translations and UI primitives. When one of those checkers complains, its message names the file, the line and the rule. `make test` runs the Go tests, the typechecks and test suites of the web app and of the apps in `_dev/matinee-clients`, the plugin tests and the packaging tests.
 
 The Go tests use a temporary SQLite file and need no service. If your change contains SQL, also run them against PostgreSQL once by setting `MATINEE_TEST_DATABASE_URL` to a scratch server. [docs/DATABASE.md](docs/DATABASE.md#test-databases) has a throwaway container recipe for it. Never point the tests at a database you care about.
 

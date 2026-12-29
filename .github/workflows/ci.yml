@@ -3,22 +3,28 @@
 # License: AGPL-3.0-or-later
 # https://github.com/getmatinee/matinee
 
-# Gitea CI for the workspace script tests, which read the packaging repositories under _dev that only the internal Gitea carries
+# GitHub CI for the workspace script tests, which read the component repositories that dev-setup.sh clones beside this one
 
-name: test
+name: ci
 
 on:
-  push: {}
+  push:
+    branches: [dev, main]
   pull_request: {}
   workflow_dispatch: {}
+
+permissions:
+  contents: read
 
 jobs:
   scripts:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4.4.0
-      - uses: actions/setup-node@v4.4.0
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.0.0
         with:
           node-version: 24.21.0
+      - name: Clone the component repositories
+        run: scripts/dev-setup.sh
       - name: Workspace script tests
         run: node --test scripts/*.test.mjs

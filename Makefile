@@ -46,7 +46,7 @@ clean: ## Remove all containers and volumes
 	$(COMPOSE_QUICK) down -v
 
 lint: ## Run source checks, ESLint and the backend gates
-	node matinee-web/scripts/check-comments.mjs matinee-server matinee-web matinee-translations matinee-container matinee-ffmpeg scripts Makefile .env.example .editorconfig docker-compose.dev.yml .gitea .github _dev/scripts _dev/matinee-tv _dev/matinee-mobile _dev/matinee-clients _dev/matinee-rpm _dev/matinee-deb _dev/matinee-win
+	node matinee-web/scripts/check-comments.mjs matinee-server matinee-web matinee-translations matinee-container matinee-ffmpeg scripts Makefile .env.example .editorconfig docker-compose.dev.yml .github _dev/scripts _dev/matinee-clients _dev/matinee-rpm _dev/matinee-deb _dev/matinee-win
 	@if [ -d _dev/matinee-plugins ]; then node matinee-web/scripts/check-comments.mjs _dev/matinee-plugins; fi
 	node matinee-translations/scripts/check-locales.mjs
 	node matinee-web/scripts/sync-locales.mjs --check
@@ -71,7 +71,7 @@ lint: ## Run source checks, ESLint and the backend gates
 		echo 'deadcode is not installed, skipping. Install it with:'; \
 		echo '  go install golang.org/x/tools/cmd/deadcode@latest'; \
 	fi
-	@for app in matinee-web _dev/matinee-tv _dev/matinee-clients; do \
+	@for app in matinee-web _dev/matinee-clients; do \
 		[ -d "$$app" ] || continue; \
 		if [ -x "$$app/node_modules/.bin/knip" ]; then \
 			(cd "$$app" && npm run lint:dead) || exit 1; \
@@ -87,7 +87,7 @@ check-local: ## Verify working files, versions, translations and plugin manifest
 check-release: ## Also compare the working files with the Git revisions selected by release builds
 	node scripts/check-release.mjs
 
-test: ## Run the backend, web, TV, phone, plugin and packaging test suites
+test: ## Run the backend, web, app, plugin and packaging test suites
 	if [ -d matinee-server ]; then \
 		cd matinee-server && go test ./...; \
 	fi
@@ -96,9 +96,6 @@ test: ## Run the backend, web, TV, phone, plugin and packaging test suites
 	fi
 	if [ -d matinee-web ]; then \
 		cd matinee-web && npm run typecheck && npm test; \
-	fi
-	if [ -d _dev/matinee-tv ]; then \
-		cd _dev/matinee-tv && npm run typecheck && npm test; \
 	fi
 	if [ -d _dev/matinee-clients ]; then \
 		cd _dev/matinee-clients && npm run typecheck && npm test; \
