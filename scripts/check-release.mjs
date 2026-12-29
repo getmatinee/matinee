@@ -55,7 +55,7 @@ function run(file, args, env = process.env) {
 }
 
 run(process.execPath, ['matinee-translations/scripts/check-locales.mjs'])
-for (const script of ['matinee-web/scripts/sync-locales.mjs', '_dev/matinee-clients/scripts/sync-i18n.mjs', '_dev/matinee-tv/scripts/sync-i18n.mjs']) {
+for (const script of ['matinee-web/scripts/sync-locales.mjs', '_dev/matinee-clients/scripts/sync-i18n.mjs']) {
   run(process.execPath, [script, '--check'], { ...process.env, MATINEE_TRANSLATIONS: process.cwd() + '/matinee-translations', MATINEE_WEB: process.cwd() + '/matinee-web' })
 }
 run('python3', ['_dev/matinee-plugins/scripts/validate.py'])
@@ -73,8 +73,6 @@ for (const file of [
   'matinee-web/.github/workflows/ci.yml',
   '_dev/matinee-clients/.github/workflows/build-android.yml',
   '_dev/matinee-clients/.gitea/workflows/build.yml',
-  '_dev/matinee-tv/.github/workflows/build-tv-app.yml',
-  '_dev/matinee-tv/.gitea/workflows/build.yml',
 ]) {
   if (file.includes('/.gitea/') && !existsSync(file)) continue
   const workflow = read(file)

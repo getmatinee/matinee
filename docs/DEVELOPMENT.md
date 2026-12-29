@@ -119,7 +119,7 @@ Login and first-admin setup work without the public URLs under **Server settings
 
 The tests that encode real video skip unless `MATINEE_TEST_FFMPEG` holds the path to an `ffmpeg` binary with `ffprobe` beside it. Set `MATINEE_TEST_GPU=1` as well to run the GPU fallback and subtitle tests on the NVIDIA GPU of the host.
 
-`make test` from the workspace root runs the Go tests together with the typechecks and suites of the web app, of the phone and TV apps in `_dev/matinee-clients` and of the archived TV app in `_dev/matinee-tv`, the plugin manifest validation and plugin tests from `_dev/matinee-plugins`, and the packaging tests under `scripts/`. The app steps need the `_dev/matinee-clients` and `_dev/matinee-tv` checkouts and the plugin steps need `python3` and the `_dev/matinee-plugins` checkout, and each is skipped when its directory is absent.
+`make test` from the workspace root runs the Go tests together with the typechecks and suites of the web app and of the phone and TV apps in `_dev/matinee-clients`, the plugin manifest validation and plugin tests from `_dev/matinee-plugins`, and the packaging tests under `scripts/`. The app steps need the `_dev/matinee-clients` checkout and the plugin steps need `python3` and the `_dev/matinee-plugins` checkout, and each is skipped when its directory is absent.
 
 ### Browser tooling
 
@@ -192,6 +192,6 @@ make test
 (cd matinee-web && npm run lint && npm run typecheck && npm test && npm run build)
 ```
 
-`make lint` runs the backend build, vet and gofmt checks plus golangci-lint, which enforces the database rules go vet cannot see, and the comment, locale and UI checkers over every component, and ESLint over the web app. It then looks for dead code, with `deadcode` for the backend and `knip` for the web app and the apps in `_dev/matinee-tv` and `_dev/matinee-clients`. golangci-lint, deadcode and knip are each skipped with an install hint when they are missing, so a fresh checkout still lints. The web `npm run lint` runs the comment, locale and UI checkers over the web tree before ESLint. `make test` runs the typechecks of the web app and of the apps in `_dev/matinee-tv` and `_dev/matinee-clients` with the backend, web, app, plugin and packaging test suites in one command.
+`make lint` runs the backend build, vet and gofmt checks plus golangci-lint, which enforces the database rules go vet cannot see, and the comment, locale and UI checkers over every component, and ESLint over the web app. It then looks for dead code, with `deadcode` for the backend and `knip` for the web app and the apps in `_dev/matinee-clients`. golangci-lint, deadcode and knip are each skipped with an install hint when they are missing, so a fresh checkout still lints. The web `npm run lint` runs the comment, locale and UI checkers over the web tree before ESLint. `make test` runs the typechecks of the web app and of the apps in `_dev/matinee-clients` with the backend, web, app, plugin and packaging test suites in one command.
 
 For adding media, branding, and the reverse-proxy layout, see [DOCKER.md](DOCKER.md); it is the same regardless of how you run it.

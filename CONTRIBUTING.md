@@ -17,7 +17,7 @@ make lint
 make test
 ```
 
-`make lint` builds and vets the backend, runs gofmt and golangci-lint, checks for unreachable Go code and unused exports of the web app and of the apps in `_dev/matinee-tv` and `_dev/matinee-clients`, and runs our own checkers for source comments, translations and UI primitives. When one of those checkers complains, its message names the file, the line and the rule. `make test` runs the Go tests, the typechecks and test suites of the web app and of the apps in `_dev/matinee-tv` and `_dev/matinee-clients`, the plugin tests and the packaging tests.
+`make lint` builds and vets the backend, runs gofmt and golangci-lint, checks for unreachable Go code and unused exports of the web app and of the apps in `_dev/matinee-clients`, and runs our own checkers for source comments, translations and UI primitives. When one of those checkers complains, its message names the file, the line and the rule. `make test` runs the Go tests, the typechecks and test suites of the web app and of the apps in `_dev/matinee-clients`, the plugin tests and the packaging tests.
 
 The Go tests use a temporary SQLite file and need no service. If your change contains SQL, also run them against PostgreSQL once by setting `MATINEE_TEST_DATABASE_URL` to a scratch server. [docs/DATABASE.md](docs/DATABASE.md#test-databases) has a throwaway container recipe for it. Never point the tests at a database you care about.
 

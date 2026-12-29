@@ -31,8 +31,6 @@ clone matinee-rpm _dev/matinee-rpm
 clone matinee-deb _dev/matinee-deb
 clone matinee-win _dev/matinee-win
 clone matinee-clients _dev/matinee-clients
-clone matinee-mobile _dev/matinee-mobile
-clone matinee-tv _dev/matinee-tv
 clone matinee-plugins _dev/matinee-plugins
 
 echo "workspace ready"
