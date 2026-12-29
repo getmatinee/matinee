@@ -45,6 +45,9 @@ test('shared Linux package units and configuration agree', needsCheckouts, () =>
   }
   assert.equal(afterHeader(packageFile('matinee-deb', 'fetch-source.sh')),
     afterHeader(packageFile('matinee-win', 'fetch-source.sh')), 'matinee-win/fetch-source.sh')
+  for (const component of ['matinee-deb', 'matinee-win']) {
+    assert.equal(packageFile(component, 'tests/install.mjs'), packageFile('matinee-rpm', 'tests/install.mjs'), component + '/tests/install.mjs')
+  }
 })
 
 test('every default for the FFmpeg image names one version, and each package README names the commit its fetch script pins', needsCheckouts, () => {
