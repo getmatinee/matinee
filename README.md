@@ -85,7 +85,8 @@ The deployment guides:
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers production on Rocky Linux 10 with a dedicated rootless user, storage and permissions, firewall, and Quadlet autostart. Start here for an internet-facing server.
 - [docs/DOCKER.md](docs/DOCKER.md) covers everyday Podman/Docker use, from quick start and adding media to env vars and the reverse proxy.
 - [docs/GPU.md](docs/GPU.md) covers NVIDIA, Intel Quick Sync and VAAPI hardware transcoding, with driver, Container Toolkit, CDI and render-node setup.
-- Native packages for Enterprise Linux, Debian and Ubuntu, and the Windows installer are built from [matinee-rpm](https://github.com/getmatinee/matinee-rpm), [matinee-deb](https://github.com/getmatinee/matinee-deb), and [matinee-win](https://github.com/getmatinee/matinee-win) and attached to their releases.
+- Enterprise Linux, Debian and Ubuntu get Matinee from the package repository <https://repo.swissmakers.ch/matinee/>, with updates through `dnf` and `apt`.
+- The native packages and the Windows installer are built from [matinee-rpm](https://github.com/getmatinee/matinee-rpm), [matinee-deb](https://github.com/getmatinee/matinee-deb), and [matinee-win](https://github.com/getmatinee/matinee-win) and attached to their releases.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers running from source.
 
 Quick start on any host with Podman or Docker and git. The Compose files pull the published server and web images:
