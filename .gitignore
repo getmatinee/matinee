@@ -15,8 +15,12 @@ go.work
 
 # Frontend
 node_modules/
+.fontconfig-cache/
 .next/
+*.tsbuildinfo
 out/
+out-build/
+.gradle/
 dist/
 build/
 
@@ -31,14 +35,32 @@ build/
 .DS_Store
 Thumbs.db
 
+# Python test caches
+__pycache__/
+
 # Logs
 *.log
 logs/
 
-# Media (don't commit actual media files)
 /media/*
 !/media/.gitkeep
 
 # Database
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
+
+/matinee-ffmpeg
+/matinee-translations
+/matinee-container
+/matinee-web
+/matinee-server
+/matinee-plugins
+matinee-win
+matinee-deb
+matinee-rpm
+matinee-clients
+matinee-tv
+matinee-mobile
+/_dev/*

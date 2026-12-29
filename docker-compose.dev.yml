@@ -1,0 +1,83 @@
+# Copyright (C) 2024-2026 Swissmakers GmbH
+# Author: Michael André Reber
+# License: AGPL-3.0-or-later
+# https://github.com/getmatinee/matinee
+#
+# Development stack with host bind mounts under /opt/matinee-data
+
+name: matinee-dev
+
+services:
+  postgres:
+    profiles: ["postgres"]
+    image: postgres:18-alpine
+    container_name: matinee_dev_postgres
+    environment:
+      POSTGRES_USER: matinee
+      POSTGRES_PASSWORD: matinee
+      POSTGRES_DB: matinee
+    ports:
+      - "5432:5432"
+    volumes:
+      - /opt/matinee-data/postgres:/var/lib/postgresql:Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U matinee -d matinee"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: "no"
+
+  backend:
+    stop_grace_period: 75s
+    build:
+      context: ./matinee-server
+      dockerfile: Containerfile
+      args:
+        FFMPEG_IMAGE: ${FFMPEG_IMAGE:-docker.io/getmatinee/matinee-ffmpeg:9.0.3}
+    container_name: matinee_dev_backend
+    userns_mode: "keep-id"
+    environment:
+      #DATABASE_URL: postgres://matinee:matinee@postgres:5432/matinee?sslmode=disable
+      DATABASE_URL: sqlite:///data/db/matinee.db
+      PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (openssl rand -hex 32) in your .env}
+      MEDIA_PATH: /media
+      CORS_ORIGIN: ${CORS_ORIGIN:-*}
+      # Rootless Podman forwards a published port from the container's own address, so a proxy setup trusts the pod network
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      HLS_CACHE_PATH: /data/hls
+      METADATA_CACHE_PATH: /data/metadata
+      BRANDING_PATH: /data/branding
+      PLUGINS_PATH: /data/plugins
+    ports:
+      - "8080:8080"
+    # Under rootless Podman ":U" chowns the writable mounts to the container's mapped subuid, never the media mount
+    volumes:
+      - ${MEDIA_HOST_PATH:-/opt/matinee-data/media}:/media:rw
+      - /opt/matinee-data/db:/data/db:Z,U
+      - /opt/matinee-data/hls:/data/hls:Z,U
+      - /opt/matinee-data/metadata:/data/metadata:Z,U
+      - /opt/matinee-data/branding:/data/branding:Z,U
+      - /opt/matinee-data/plugins:/data/plugins:Z,U
+      - /opt/matinee-data/cuda-cache:/data/cuda-cache:Z,U
+    # The CDI spec from the nvidia-ctk step in docs/GPU.md must exist, and GPU-less hosts remove the entry
+    devices:
+      - nvidia.com/gpu=all
+    security_opt:
+      - label=disable
+
+#    depends_on:
+#      postgres:
+#        condition: service_healthy
+    restart: "no"
+
+  frontend:
+    build:
+      context: ./matinee-web
+      dockerfile: Containerfile
+    container_name: matinee_dev_frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    restart: "no"
