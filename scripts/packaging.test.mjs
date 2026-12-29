@@ -308,7 +308,7 @@ test('every build and CI file pins the same Node.js release', needsCheckouts, ()
     '_dev/matinee-clients/scripts/build-apk-container.sh': /^ {4}NODE_VERSION="([0-9.]+)"$/m,
     '_dev/matinee-clients/.gitea/workflows/build.yml': /node-version: ([0-9.]+)$/m,
     '_dev/matinee-clients/.github/workflows/build-android.yml': /node-version: ([0-9.]+)$/m,
-    '.gitea/workflows/test.yml': /node-version: ([0-9.]+)$/m,
+    '.github/workflows/ci.yml': /node-version: ([0-9.]+)$/m,
     'matinee-web/.github/workflows/ci.yml': /node-version: ([0-9.]+)$/m,
     'matinee-server/.github/workflows/ci.yml': /node-version: ([0-9.]+)$/m,
   }

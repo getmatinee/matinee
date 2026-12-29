@@ -46,7 +46,7 @@ clean: ## Remove all containers and volumes
 	$(COMPOSE_QUICK) down -v
 
 lint: ## Run source checks, ESLint and the backend gates
-	node matinee-web/scripts/check-comments.mjs matinee-server matinee-web matinee-translations matinee-container matinee-ffmpeg scripts Makefile .env.example .editorconfig docker-compose.dev.yml .gitea .github _dev/scripts _dev/matinee-clients _dev/matinee-rpm _dev/matinee-deb _dev/matinee-win
+	node matinee-web/scripts/check-comments.mjs matinee-server matinee-web matinee-translations matinee-container matinee-ffmpeg scripts Makefile .env.example .editorconfig docker-compose.dev.yml .github _dev/scripts _dev/matinee-clients _dev/matinee-rpm _dev/matinee-deb _dev/matinee-win
 	@if [ -d _dev/matinee-plugins ]; then node matinee-web/scripts/check-comments.mjs _dev/matinee-plugins; fi
 	node matinee-translations/scripts/check-locales.mjs
 	node matinee-web/scripts/sync-locales.mjs --check
