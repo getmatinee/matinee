@@ -18,7 +18,7 @@ Matinee streams your films, series, music and audiobooks to the browser, phone a
 
 When a device cannot play a file, the server converts it with its own FFmpeg build, on the graphics card where possible.
 
-After two and a half years of daily use on our own servers, we chose Matinee 2.3.0 for our first public release. If you run into a problem, please [open an issue](https://github.com/getmatinee/matinee/issues).
+We started Matinee in March 2024 for our own servers, and 2.3.0 is the first public release. If you run into a problem, please [open an issue](https://github.com/getmatinee/matinee/issues).
 
 
 ## Screenshots
@@ -66,6 +66,8 @@ The screenshots show works by Blender Foundation and Blender Studio (CC BY), Mor
 
 The phone app downloads media for offline use and plays music and audiobooks in Android Auto. CarPlay is not available yet. You can build every app from source for free.
 
+The apps are not in the stores yet. We will add the links here as soon as they are.
+
 ### Accounts and administration
 
 - Library access, watch state, lists and language per account
@@ -89,7 +91,7 @@ The deployment guides:
 - The native packages and the Windows installer are built from [matinee-rpm](https://github.com/getmatinee/matinee-rpm), [matinee-deb](https://github.com/getmatinee/matinee-deb), and [matinee-win](https://github.com/getmatinee/matinee-win) and attached to their releases.
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers running from source.
 
-Quick start on any host with Podman or Docker and git. The Compose files pull the published server and web images:
+Quick start on any host with git and either Podman with `podman-compose` or Docker with Compose. On Enterprise Linux, `podman-compose` comes from EPEL. The Compose files pull the published server and web images:
 
 ```bash
 git clone https://github.com/getmatinee/matinee-container.git
