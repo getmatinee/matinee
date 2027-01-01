@@ -94,7 +94,7 @@ For Docker:
               capabilities: [gpu, video]
 ```
 
-Under Quadlet, uncomment `AddDevice=nvidia.com/gpu=all` in `matinee-backend.container` instead, run `systemctl --user daemon-reload` and restart `matinee-backend.service`.
+Under Quadlet, add `AddDevice=nvidia.com/gpu=all` under `[Container]` in `matinee-backend.container.d/local.conf` instead, run `systemctl --user daemon-reload` and restart `matinee-backend.service`.
 
 Then recreate the containers from the `matinee-container` directory, naming the compose file you run:
 
@@ -139,7 +139,7 @@ The runtime image already carries what these need: `mesa-va-drivers` for AMD and
    stat -c '%G %g' /dev/dri/renderD128
    ```
 
-   On Docker and rootful Podman, put that gid into `group_add`. On rootless Podman, use `keep-groups`. It hands the container the supplementary groups of the user that runs Podman, so that user must be a member of the group, for example with `sudo usermod -aG render matinee`. Services already running under that user keep their old groups until its user manager restarts, for example with a reboot. `docker-compose.yml` and `docker-compose.prod.yml` carry both variants as commented blocks, and `matinee-backend.container` carries the Quadlet form with `AddDevice=` and `GroupAdd=keep-groups`.
+   On Docker and rootful Podman, put that gid into `group_add`. On rootless Podman, use `keep-groups`. It hands the container the supplementary groups of the user that runs Podman, so that user must be a member of the group, for example with `sudo usermod -aG render matinee`. Services already running under that user keep their old groups until its user manager restarts, for example with a reboot. `docker-compose.yml` and `docker-compose.prod.yml` carry both variants as commented blocks, and `matinee-backend.container` shows the `AddDevice=` and `GroupAdd=keep-groups` lines that go into `matinee-backend.container.d/local.conf` under Quadlet.
 
 ### Verify
 

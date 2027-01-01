@@ -135,7 +135,7 @@ The **Matching help** button in **Server settings -> Media libraries** shows the
 
 Most settings (debug logging, time zone, hour format, NFO files) are in **Server settings**, not in environment variables.
 
-From `.env`, the compose files pass `JWT_SECRET`, `CORS_ORIGIN`, `TRUSTED_PROXIES`, `DOWNLOAD_MAX_CONCURRENT`, `DOWNLOAD_AUDIO_MAX_CONCURRENT`, `SESSION_IDLE_TIMEOUT_MIN` and `TRANSCODE_HLS_AUDIO_COPY` to the backend. They use `MEDIA_HOST_PATH`, `MATINEE_VERSION`, `FFMPEG_IMAGE` and `POSTGRES_PASSWORD` themselves. Add any other variable to the backend `environment` block of the compose file, or as an `Environment=` line in the Quadlet unit.
+From `.env`, the compose files pass `JWT_SECRET`, `CORS_ORIGIN`, `TRUSTED_PROXIES`, `DOWNLOAD_MAX_CONCURRENT`, `DOWNLOAD_AUDIO_MAX_CONCURRENT`, `SESSION_IDLE_TIMEOUT_MIN` and `TRANSCODE_HLS_AUDIO_COPY` to the backend. They use `MEDIA_HOST_PATH`, `MATINEE_VERSION`, `FFMPEG_IMAGE` and `POSTGRES_PASSWORD` themselves. Add any other variable to the backend `environment` block of the compose file, or as an `Environment=` line in the Quadlet drop-in `matinee-backend.container.d/local.conf`.
 
 | Variable | Description |
 |----------|-------------|

@@ -205,7 +205,7 @@ After the move back, the `matinee_postgres` container keeps running. Once you no
 podman run --rm --network matinee -v matinee-data:/data docker.io/getmatinee/matinee-server:2.3.0 ./main migrate-db --from sqlite:///data/matinee.db --to "postgres://matinee:PASSWORD@matinee-db:5432/matinee?sslmode=disable"
 ```
 
-To switch the backend, change the `Environment=DATABASE_URL=` line in `matinee-backend.container`. For PostgreSQL, also uncomment its `Requires=matinee-db.service` and `After=matinee-db.service` lines. Run `systemctl --user daemon-reload` after every edit.
+To switch the backend, set `Environment=DATABASE_URL=` under `[Container]` in `matinee-backend.container.d/local.conf`. PostgreSQL also needs `Requires=matinee-db.service` and `After=matinee-db.service` under `[Unit]`. To return to SQLite, remove the three lines. Run `systemctl --user daemon-reload` after every edit. If your drop-in names another volume than `matinee-data`, use that name in the commands.
 
 To delete the old SQLite file, use the Compose command above with the volume `matinee-data`.
 
