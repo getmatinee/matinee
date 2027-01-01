@@ -4,6 +4,9 @@
 
 ## [Unreleased]
 
+- Fixed the missing fullscreen button of the web player on iPhones. The film opens in the iOS player, which also shows the selected subtitles.
+- The Quadlet network `matinee` has the fixed subnet `10.89.100.0/24`. An existing network keeps its subnet until you recreate it.
+
 ## [2.3.0] - 2026-12-29
 
 Matinee 2.3.0 is the first public release. These notes cover the transition from private builds to the public version.
