@@ -77,7 +77,8 @@ Matinee writes its database, caches, artwork, downloads and plugins to `/data` i
 
 Neither `chown 1000:1000` on the host nor mode 777 is a fix. Rootless Podman maps container uid 1000 to a high host uid from your subuid range, which `ls -n` shows as the owner of the data directories. Use one of these instead:
 
-- Named volumes (`docker-compose.prod.yml`, recommended for production): Podman creates `backend_data` with the right owner. You need no chown and no SELinux label.
+- Named volumes (`docker-compose.prod.yml` and the Quadlet units, recommended for production): Podman creates the volume with the right owner. You need no chown and no SELinux label.
+- Host folders that belong to the user who runs Podman, and NAS shares: map that user to uid 1000, as [Host folders and NAS shares](#host-folders-and-nas-shares) describes.
 - Bind mounts (as in the development workspace's `docker-compose.dev.yml`, when you want host-visible files): mount the writable `/data` directories with `:Z,U`. `:U` chowns the host directory to the container's uid on start, and `:Z` sets the SELinux label. Create the directories:
 
   ```bash
@@ -92,9 +93,57 @@ Neither `chown 1000:1000` on the host nor mode 777 is a fix. Rootless Podman map
 
   Do not add `:U` to the media mount. It would chown your library.
 
-If a data directory is not writable, every signed-in admin sees a banner, and **Server settings -> Insights -> Server logs** names the path. Switch to a named volume or `:U`.
+If a data directory is not writable, every signed-in admin sees a banner, and **Server settings -> Insights -> Server logs** names the path. Use one of the storage options above.
 
 Change detection works through the media mount, with or without `:ro`. A folder on a local disk reports changes at once. A folder on NFS, SMB or a FUSE mount is compared every few minutes, because these do not report changes made elsewhere. **Server settings -> Media libraries -> Change detection** shows how each library is followed.
+
+### Host folders and NAS shares
+
+By default the backend runs as a uid of your subuid range on the host. It can read a folder only when everyone may read it, and it cannot write to a folder of the `matinee` user. Map that user to uid 1000 in the container when you keep `/data` in a host folder, or when Matinee writes metadata, artwork or downloads beside your media. The backend then opens host folders as the `matinee` user, and new files belong to that user.
+
+| Installation | Setting |
+|--------------|---------|
+| Quadlet | `UserNS=keep-id:uid=1000,gid=1000` under `[Container]` in `matinee-backend.container.d/local.conf` |
+| Compose | `userns_mode: "keep-id:uid=1000,gid=1000"` on the `backend` service |
+
+To keep the data in a host folder under Quadlet:
+
+1. Create the folder for the `matinee` user:
+
+   ```bash
+   sudo install -d -o matinee -g matinee /srv/matinee
+   ```
+
+2. Set the mapping and the folder in `matinee-backend.container.d/local.conf`:
+
+   ```ini
+   [Container]
+   UserNS=keep-id:uid=1000,gid=1000
+   Volume=
+   Volume=/srv/matinee:/data
+   Volume=/mnt/media:/media:ro
+   ```
+
+3. Run `systemctl --user daemon-reload` and `systemctl --user restart matinee-backend.service`.
+
+To let Matinee write to a NAS share:
+
+1. Give the uid or gid of the `matinee` user write access on the NAS. NFS compares the numbers that `id matinee` prints on the server, not the names.
+2. Set the mapping from the table.
+3. Mount the share without `:ro` in the drop-in or the Compose file, as in `Volume=/mnt/media:/media`.
+4. If the write access comes from an additional group of the `matinee` user, add `GroupAdd=keep-groups`.
+5. Apply the change. Under Quadlet, run `systemctl --user daemon-reload` and `systemctl --user restart matinee-backend.service`. Under Compose, run `podman compose -f docker-compose.prod.yml up -d --force-recreate backend`.
+
+To verify, run `podman exec matinee-backend test -w /media && echo writable`. This check does not see the groups from step 4.
+
+Set the mapping before the first start. Existing data keeps its owner, in a named volume too, and the backend cannot write it under another mapping. To change the mapping later, stop the backend and hand the data over as the `matinee` user:
+
+| New mapping | Command |
+|-------------|---------|
+| `keep-id:uid=1000,gid=1000` | `podman unshare chown -R 0:0 /srv/matinee` |
+| Default, without `UserNS=` | `podman unshare chown -R 1000:1000 /srv/matinee` |
+
+For a named volume, use the path that `podman volume inspect matinee-data --format '{{.Mountpoint}}'` prints. Never run these commands on the media library.
 
 ## 6. Start the stack
 
@@ -116,11 +165,99 @@ The containers keep running after logout, but do **not** reliably come back afte
 
 ## 7. Autostart on boot with Quadlet (recommended)
 
-Quadlet runs each container as a `systemd` unit. The templates are in [`quadlet/`](https://github.com/getmatinee/matinee-container/tree/main/quadlet/), and [quadlet/README.md](https://github.com/getmatinee/matinee-container/blob/main/quadlet/README.md) has the install steps. With lingering enabled (step 3), the services start at boot.
+Quadlet runs each container as a `systemd` unit. The templates are in [`quadlet/`](https://github.com/getmatinee/matinee-container/tree/main/quadlet/), and [quadlet/README.md](https://github.com/getmatinee/matinee-container/blob/main/quadlet/README.md) has the install steps. You link the templates and keep your own values in drop-in files. With lingering enabled (step 3), the services start at boot.
 
-Before the first Quadlet start, stop the compose stack with `podman compose -f docker-compose.prod.yml down`, because both publish ports 8080 and 3000. Quadlet uses its own `matinee-data` volume, not the compose volume `matinee_backend_data`, so a Quadlet install starts empty.
+A new Quadlet install uses its own `matinee-data` volume and starts empty. To keep the data of a Compose stack, move it as described below.
 
 If you cannot use Quadlet, `podman generate systemd --new --files --name matinee_backend` produces a unit. Quadlet is the supported way.
+
+### Move from Compose to Quadlet
+
+The units can use the volume of the Compose stack, so the server keeps its database, users, artwork and plugins.
+
+Prerequisites:
+
+- The stack runs from `docker-compose.prod.yml` on SQLite. For the PostgreSQL overlay and for host folders, see [Other storage layouts](#other-storage-layouts).
+- The `Image=` lines of the units name the release you run, or a newer one. An older release refuses the database.
+
+Procedure, run as the `matinee` user from the `matinee-container` checkout:
+
+1. Pull the images, as step 1 in [quadlet/README.md](https://github.com/getmatinee/matinee-container/blob/main/quadlet/README.md#rootless-recommended) shows.
+
+2. Create the directories and link the units, as steps 2 and 3 there show.
+
+3. Create the drop-in with the volume of the Compose stack and the values from `.env`:
+
+   ```bash
+   (umask 077; cat > ~/.config/containers/systemd/matinee-backend.container.d/local.conf <<EOF
+   [Container]
+   Volume=
+   Volume=matinee_backend_data:/data
+   $(sed -n 's|^MEDIA_HOST_PATH=\(..*\)|Volume=\1:/media:ro|p' .env)
+   $(grep -E '^(JWT_SECRET|CORS_ORIGIN|DOWNLOAD_MAX_CONCURRENT|DOWNLOAD_AUDIO_MAX_CONCURRENT|SESSION_IDLE_TIMEOUT_MIN|TRANSCODE_HLS_AUDIO_COPY)=.' .env | sed 's/^/Environment=/')
+   EOF
+   )
+   ```
+
+4. If you changed the Compose file, for example for a GPU, or set `TRUSTED_PROXIES`, add the matching lines from [Local settings](https://github.com/getmatinee/matinee-container/blob/main/quadlet/README.md#local-settings). The Quadlet network has another subnet than the Compose network.
+
+5. Stop the Compose stack, because both publish ports 8080 and 3000. Do not add `-v`, which deletes the volumes:
+
+   ```bash
+   podman compose -f docker-compose.prod.yml down
+   ```
+
+6. Export the volume as a backup:
+
+   ```bash
+   podman volume export matinee_backend_data > backend_data.tar
+   ```
+
+7. Generate the services:
+
+   ```bash
+   systemctl --user daemon-reload
+   ```
+
+8. Start the stack:
+
+   ```bash
+   systemctl --user start matinee-frontend.service
+   ```
+
+Verification:
+
+```bash
+podman logs matinee-backend | grep 'Database:'
+```
+
+The line reads `Database: sqlite /data/matinee.db`. Sign in and look for your libraries, users and watch state.
+
+To go back to Compose:
+
+1. Stop the services:
+
+   ```bash
+   systemctl --user stop matinee-frontend.service matinee-backend.service
+   ```
+
+2. Remove the links, so the services do not start at boot:
+
+   ```bash
+   rm ~/.config/containers/systemd/matinee-{backend,frontend}.container ~/.config/containers/systemd/matinee-data.volume ~/.config/containers/systemd/matinee.network
+   ```
+
+3. Run `systemctl --user daemon-reload`.
+
+4. Start the Compose stack with `podman compose -f docker-compose.prod.yml up -d`.
+
+#### Other storage layouts
+
+| Compose stack | Drop-in |
+|---------------|---------|
+| Host folders instead of a volume | One `Volume=` line per folder with the same paths as in the Compose file, and the same `DATABASE_URL` |
+| `userns_mode: "keep-id"` on the backend | `UserNS=keep-id`, with the same options after a colon if there are any. Another mapping cannot write the existing data |
+| PostgreSQL overlay | In `matinee-db.container.d/local.conf`, `Volume=`, `Volume=matinee_postgres_data:/var/lib/postgresql` and the `POSTGRES_PASSWORD` from `.env`. The backend needs the lines from [Optional PostgreSQL](https://github.com/getmatinee/matinee-container/blob/main/quadlet/README.md#optional-postgresql) with the same password |
 
 ## Rootless vs. rootful containers
 
@@ -128,7 +265,7 @@ If you cannot use Quadlet, `podman generate systemd --new --files --name matinee
 |--|----------------------|---------|
 | Isolation | Container root is an unprivileged uid on the host | Container root is root on the host |
 | Ports < 1024 | Need `net.ipv4.ip_unprivileged_port_start` or a proxy. Matinee uses 3000 and 8080. | Any port |
-| Storage ownership | Named volumes, or bind mounts with `:U` | Direct host ownership |
+| Storage ownership | Named volumes, or host folders with a user mapping | Direct host ownership |
 | GPU | CDI (`nvidia.com/gpu=all`) | The same |
 | Autostart | `systemctl --user` + `enable-linger` | system `systemctl` |
 
@@ -147,10 +284,11 @@ Prefer **rootless**. Use rootful only when something forces it, such as binding 
 
 `TRUSTED_PROXIES` lists the reverse proxies whose `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` headers the backend believes, as comma-separated IP addresses or CIDR blocks. The default `127.0.0.1,::1` covers a proxy on the same host that reaches the backend over loopback. Headers from any other address are ignored.
 
-Set the variable when the proxy runs in its own container or on another machine. Your value replaces the default, so keep the loopback entries. The compose files read it from `.env`, and the Quadlet backend unit has a commented `Environment=TRUSTED_PROXIES=` line:
+Set the variable when the proxy runs in its own container or on another machine. Your value replaces the default, so keep the loopback entries. The Compose files read it from `.env`. Under Quadlet, it is an `Environment=` line in `matinee-backend.container.d/local.conf`:
 
-```
-TRUSTED_PROXIES=127.0.0.1,::1,10.89.0.0/24
+```ini
+[Container]
+Environment=TRUSTED_PROXIES=127.0.0.1,::1,10.89.100.0/24
 ```
 
 The client address is used for the rate limits on login, registration, password reset, single sign-on and token refresh, and it appears in the sign-in history and the admin activity list.
@@ -163,9 +301,9 @@ Set **Public API URL** in **Server settings -> General -> Public addresses**. Wh
 
 Under rootless Podman, every request to a published port arrives from the container's own address. List that network, not the address of the proxy:
 
-1. Print the address with `podman inspect <backend container> --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'`.
-2. Trust its `/24`, because the single address can change when the network is recreated.
-3. Restrict the published port to the proxy, because the backend now trusts everyone who reaches it. For a proxy on the same host, publish the port on loopback only, as in `127.0.0.1:8080:8080`. Otherwise use the host firewall.
+1. Find the subnet. Quadlet creates the network `matinee` with `10.89.100.0/24`, or with the subnet from [your drop-in](https://github.com/getmatinee/matinee-container/blob/main/quadlet/README.md#subnet-of-the-network). `podman network inspect matinee --format '{{range .Subnets}}{{.Subnet}}{{end}}'` prints the one in use. Under Compose, print the address with `podman inspect <backend container> --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}'` and use its `/24`.
+2. Trust the whole subnet, because the single address can change when the container is recreated.
+3. Restrict the published port to the proxy, because the backend now trusts everyone who reaches it. For a proxy on the same host, publish the port on loopback only, as in `127.0.0.1:8080:8080`. Under Quadlet, an empty `PublishPort=` line has to come first. Otherwise use the host firewall.
 
 If the proxy runs as a container on the same network, give the backend `expose: ["8080"]` instead of `ports:`, publish only the proxy's port, and trust the proxy's container address.
 
@@ -184,7 +322,7 @@ To restore, import the volume with `podman volume import matinee_backend_data ba
 - Keep `.env` with the backup. The stored SMTP password, TOTP secrets and provider API keys can only be read with the same `JWT_SECRET`.
 - The media library is not part of the volume. Back it up separately.
 - With PostgreSQL, also dump the database as described in [chapter 8](#8-optional-postgresql).
-- Under Quadlet, the volume is `matinee-data`, and `systemctl --user stop matinee-backend.service` stops the backend.
+- Under Quadlet, the volume is `matinee-data`, or the one your drop-in names. `systemctl --user stop matinee-backend.service` stops the backend. Keep `matinee-backend.container.d/local.conf` with the backup instead of `.env`, because it holds the `JWT_SECRET`.
 
 ## Upgrading
 
@@ -208,13 +346,39 @@ Take a backup first. The backend upgrades the [database schema](DATABASE.md#sche
    podman compose -f docker-compose.prod.yml up -d --force-recreate
    ```
 
-Under Quadlet, the release is in the `Image=` lines of `matinee-backend.container` and `matinee-frontend.container`. Change both, pull the two images with `podman pull`, then run `systemctl --user daemon-reload` and `systemctl --user restart matinee-backend.service`. The frontend restarts with it.
+Under Quadlet, the release is in the `Image=` lines of the linked units, so an update of the checkout changes it:
+
+1. Update the checkout:
+
+   ```bash
+   git pull
+   ```
+
+2. Pull the images the units name:
+
+   ```bash
+   podman pull $(sed -n 's/^Image=//p' quadlet/matinee-backend.container quadlet/matinee-frontend.container)
+   ```
+
+3. Generate the services again:
+
+   ```bash
+   systemctl --user daemon-reload
+   ```
+
+4. Restart the backend. The frontend restarts with it:
+
+   ```bash
+   systemctl --user restart matinee-backend.service
+   ```
+
+If you copied the units instead of linking them, change the `Image=` lines in your copies before step 2 and pull those images.
 
 ## Troubleshooting
 
-- **Every transcode starts slow (about 8-10 s), then runs fine:** the CUDA cache is not writable, so the kernels are compiled again on each run. **Server settings -> Insights -> Server logs** shows the error. Use a named volume, or `:U` on bind mounts.
+- **Every transcode starts slow (about 8-10 s), then runs fine:** the CUDA cache is not writable, so the kernels are compiled again on each run. **Server settings -> Insights -> Server logs** shows the error. See [chapter 5](#5-storage-and-permissions).
 - **Artwork, NFOs or the logo do not save:** a data directory is not writable by uid 1000. The log names the path. See [chapter 5](#5-storage-and-permissions).
-- **Alert that a library folder is read-only:** **Server settings -> Metadata** saves metadata beside the media, but the media mount is read-only. Either set "Storage mode" to "Managed cache" and switch "Save metadata as NFO files" off, or remove `:ro` from the media volume and make the folders writable by uid 1000. On a package install, `ProtectHome=read-only` in `matinee-server.service` keeps a library under `/home` read-only. Keep the library elsewhere, or override that line with `systemctl edit matinee-server`.
+- **Alert that a library folder is read-only:** **Server settings -> Metadata** saves metadata beside the media, but the media mount is read-only. Either set "Storage mode" to "Managed cache" and switch "Save metadata as NFO files" off, or remove `:ro` from the media volume and make the folders writable as [Host folders and NAS shares](#host-folders-and-nas-shares) describes. On a package install, `ProtectHome=read-only` in `matinee-server.service` keeps a library under `/home` read-only. Keep the library elsewhere, or override that line with `systemctl edit matinee-server`.
 - **The log says `Transcoder ready: software (libx264) encoding` on a host with an NVIDIA card:** the GPU does not reach the container. See [GPU.md](GPU.md).
 - **Banner that the system allows too few file watches:** a library on a local disk has more folders than `fs.inotify.max_user_watches` allows. Its folders are compared every few minutes until you raise the limit on the host:
 
