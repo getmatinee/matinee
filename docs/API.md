@@ -133,6 +133,7 @@ Requests that open a file (stream sessions, direct play, subtitles, downloads) a
 | `404` | `detailCommon.fileMissing` | The file is gone, or the caller may not see it. |
 | `500` | `player.fileUnreadable` | The file exists but cannot be read. |
 | `500` | `player.transcodeFailed` | FFmpeg cannot encode it. |
+| `503` | `player.storageOffline` | The disk or network share of the file does not answer. `Retry-After` is set. |
 
 A `media_file_id` stays usable after a scan replaced the file with another version. The server then uses the new file, and a `media_file_id` in the answer names it.
 
@@ -300,6 +301,7 @@ Response: {
   "session_id": "...",                 HLS only
   "attempt_id": "...",                 send it back with progress reports
   "duration": 5400,                    seconds
+  "damaged_at_seconds": 1234,          absent unless the file is known to break off there
   "source_height": 1080,               absent for audio or when unknown
   "expires_at": "...",
   "subtitles": [ ... ],                text subtitles with index, language, title, forced, default, url and vtt_url
@@ -371,6 +373,11 @@ Over the limit, session creation, direct play and HLS requests answer `429` with
 
 When all transcoding slots are taken, the server answers `503` with code `player.serverBusy`, `Retry-After: 1` and `Cache-Control: no-store`. Retry and do not cache the answer. A segment past the end of the file answers `404`.
 
+### Damaged files and full disks
+
+- A segment behind the point where the file breaks off answers `422` with code `player.fileDamaged` and the second in `at_seconds`. Do not retry. Everything before that point plays.
+- A segment that cannot be written because the cache disk is full answers `507` with code `player.storageFull`.
+
 ## Offline downloads
 
 Used by the phone apps. The server prepares one MP4 per file, without encoding when the source allows it.
@@ -422,10 +429,10 @@ An owner-only route answers `404` to anyone else.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/libraries`, `/libraries/:id` | Libraries the caller may see. |
+| GET | `/libraries`, `/libraries/:id` | Libraries the caller may see. Without admin rights, `paths` is empty and `advanced_settings` has only `show_in_continue`, `show_recently_added` and `group_book_series`. |
 | GET | `/libraries/:id/recent` | Recently added titles, in the order of `sort=created_at`. `limit` defaults to 20, maximum 100. |
-| POST | `/libraries` | Creates a library and answers `201`. Body `name`, `library_type` (`movie`, `tv`, `music`, `audiobooks`, `documentary` or `other`), `language` (default `en-US`), `paths`, `scanner`, `advanced_settings` and `metadata_settings`. `other` is for videos without online metadata. `advanced_settings.change_detection: false` turns change detection off for this library. A path that is not a folder on the server answers `400`. |
-| PATCH | `/libraries/:id` | Same body. Another `library_type` answers `400`. New paths or another scanner queue a scan. |
+| POST | `/libraries` | Creates a library and answers `201`. Body `name`, `library_type` (`movie`, `tv`, `music`, `audiobooks`, `documentary` or `other`), `language` (default `en-US`), `paths`, `scanner`, `advanced_settings` and `metadata_settings`. `other` is for videos without online metadata. `advanced_settings.change_detection: false` turns change detection off for this library. A path that is not a folder on the server answers `400`. Two spellings of one folder count once. |
+| PATCH | `/libraries/:id` | Same body. Another `library_type` answers `400`. New paths or another scanner queue a scan. The titles of a folder that is not in `paths` are hidden by the next scan. |
 | DELETE | `/libraries/:id` | Removes the library. |
 | PUT | `/libraries/order` | Body `{"library_ids": [...]}` in the new order. |
 | POST | `/libraries/:id/scan` | Queues a full scan. Answers `202` with `job_id`, plus `already_queued` when one is already waiting, and `404` for an unknown library. |
@@ -524,7 +531,7 @@ Every route below needs an admin session or the device token of an admin, except
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/jobs` | `{"jobs": [...]}`, the library jobs without logs. Query: `status`, `limit` (default 20, maximum 100). |
-| GET | `/admin/jobs/schedules` | `schedules`, `plugin_activities` and `change_detection`. The schedule ids are `auto_scan`, `cast_sync`, `certification_sync`, `trickplay_pregen`, `intro_detect`, `lyrics_fetch` and `maintenance`. |
+| GET | `/admin/jobs/schedules` | `schedules`, `plugin_activities` and `change_detection`. The schedule ids are `auto_scan`, `cast_sync`, `certification_sync`, `trickplay_pregen`, `intro_detect`, `lyrics_fetch`, `maintenance` and, with SQLite, `database_backup`. Its `extra` has `folder`, `copies`, `latest_bytes` and `total_bytes`. |
 | POST | `/admin/jobs/schedules/:id/run` | Runs a schedule now. `202`, or `404` for an unknown id. |
 | GET | `/admin/cast/status` | State of the cast and crew sync. Start it with the schedule `cast_sync`. |
 | GET | `/admin/files` | Lists a folder. `path` is relative to the media root. Answers `path`, `root` and `entries`. The file of a title carries `media_id`, `media_type` and `media_title`. `dirs=1` lists only folders. |
@@ -580,6 +587,9 @@ The plugin host API is documented in the [plugin guide](https://github.com/getma
 | `jobs` | `trickplay_pregen_pause_for_playback` | Pauses preview generation during playback. |
 | `jobs` | `trickplay_pregen_workers` | 1 to 4. |
 | `jobs` | `trickplay_pregen_priority` | `low` or `normal`. |
+| `jobs` | `database_backup_enabled` | On by default. |
+| `jobs` | `database_backup_interval_hours` | 1 to 720, default 24. |
+| `jobs` | `database_backup_keep` | 1 to 60 copies, default 7. |
 | `transcoding` | `trickplay_interval` | Seconds per preview, 10 or 5. Any other value becomes 10. Applies to new previews. |
 
 `null` resets `local_discovery_enabled`, `auto_scan_enabled` and `change_detection_enabled` to on.
@@ -666,6 +676,7 @@ An error is JSON with a matching status: `{"error": "message"}`. There are two k
 | `413` | The request body is too large. |
 | `429` | Too many requests, or the stream limit. |
 | `503` | Temporarily not possible. Wait for `Retry-After` if it is there and try again. |
+| `507` | No space left for the conversion. |
 
 Codes:
 
@@ -674,6 +685,7 @@ Codes:
 - `pairing.expired`, `pairing.claimed`, `pairing.slowDown`
 - `detailCommon.fileMissing`
 - `player.fileUnreadable`, `player.transcodeFailed`, `player.serverBusy`, `player.stoppedByAdmin`, `player.streamLimitReached`
+- `player.fileDamaged`, `player.storageFull`, `player.storageOffline`
 
 Fixed words in `error`: `kids_mode_active`, `unknown_device`, `pin_required`, `transcode_required`, `audio_transcode_pending`, `subtitle_burn_in_disabled`, `subtitle_track_unavailable`, `subtitle_conversion_failed`, `intro_detection_running` and `intro_detection_busy`.
 

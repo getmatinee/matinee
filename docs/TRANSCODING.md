@@ -127,6 +127,9 @@ One FFmpeg process runs per rendition in use. It encodes ahead of the player, pa
 | A rendition is no longer requested after a switch | its process stops after 20 seconds |
 | The client stops requesting segments | all processes stop after 3 x `TRANSCODE_AHEAD_HIGH` x segment duration, at least 2 minutes. The default is 192 seconds |
 | No request for `SESSION_IDLE_TIMEOUT_MIN` | the session is removed. A later request with a valid token rebuilds it under the same URL |
+| The file breaks off before its stated length | the segments behind the break answer `422` with `player.fileDamaged` |
+| No segment for 75 seconds while the client keeps asking | the encoder is stopped and the request answers `500` with `player.transcodeFailed` |
+| The cache disk is full | the request answers `507` with `player.storageFull`. The encoder tries again after 10 seconds |
 | The client deletes the session or an administrator stops it | the session is not rebuilt |
 | The encoder changes during playback | the playlists mark the segment with `#EXT-X-DISCONTINUITY` |
 

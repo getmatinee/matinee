@@ -309,6 +309,32 @@ If the proxy runs as a container on the same network, give the backend `expose: 
 
 ## Backup and restore
 
+### Automatic database backups
+
+With SQLite, the server writes its own copies of the database to the folder `backups` beside the database file. In the containers this is `/data/db/backups`, inside the `backend_data` volume.
+
+| Copy | Written | Kept |
+|------|---------|------|
+| `matinee-<UTC time>.db` | by the scheduled job "Database backup", every 24 hours | the newest 7 |
+| `matinee-before-schema-<version>-<UTC time>.db` | before an upgrade of the database schema | one per schema version, for the newest 2 versions |
+
+- Interval, number of copies and the switch are under **Server settings -> Scheduled jobs**.
+- A copy needs its own size plus 512 MB of free space. The job fails without it, and administrators see the reason in the problems banner.
+- An upgrade does not start when its copy fails. The server stops with the reason in the log and leaves the database unchanged.
+- The copies hold password hashes. Only the service user can read them.
+- The copies are on the same disk as the database. Copy the folder to another machine as well.
+
+To restore a copy:
+
+1. Stop the backend.
+2. Move `matinee.db`, `matinee.db-wal` and `matinee.db-shm` out of the database folder. The last two can be missing.
+3. Copy the backup to `matinee.db` in the same folder. It must belong to the user the backend runs as.
+4. Start the backend with the same `JWT_SECRET` as before.
+
+To go back to an older release, restore the `before-schema` copy and start the release it came from.
+
+### Backup of all data
+
 The `backend_data` volume holds the SQLite database, the metadata cache, artwork, branding and plugins. Stop the backend before the export, so the database files are consistent:
 
 ```bash
@@ -326,7 +352,7 @@ To restore, import the volume with `podman volume import matinee_backend_data ba
 
 ## Upgrading
 
-Take a backup first. The backend upgrades the [database schema](DATABASE.md#schema-versions) when it starts, and an older release refuses the upgraded database, so the backup is the only way back.
+Take a backup first. The backend upgrades the [database schema](DATABASE.md#schema-versions) when it starts, and an older release refuses the upgraded database, so the backup is the only way back. With SQLite, the server writes [a copy of the database](#automatic-database-backups) before it upgrades the schema.
 
 1. Update the checkout:
 
@@ -516,6 +542,8 @@ podman compose -f docker-compose.prod.yml -f docker-compose.external-db.yml up -
 The server must be PostgreSQL 15 or newer, and the `matinee` database must exist. It is empty for a fresh install, or filled by `migrate-db` with `--to` pointing at it. Verify with the `Database: postgres` log line as above.
 
 ### Backup with PostgreSQL
+
+The server makes no copies of a PostgreSQL database.
 
 A backup has two parts: the database dump and the `backend_data` volume, which still holds artwork, branding and plugins.
 

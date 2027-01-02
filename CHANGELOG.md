@@ -7,6 +7,60 @@
 - Fixed the missing fullscreen button of the web player on iPhones. The film opens in the iOS player, which also shows the selected subtitles.
 - The Quadlet network `matinee` has the fixed subnet `10.89.100.0/24`. An existing network keeps its subnet until you recreate it.
 
+### Backup
+
+- SQLite servers back up the database every 24 hours and keep seven copies. "Scheduled jobs" has the settings.
+- The server copies a SQLite database before it upgrades the schema. An upgrade without a copy does not start.
+
+### Playback
+
+- A damaged file plays up to the damage, and the player then names the time at which it ends.
+- "Skip outro" goes to the end of the credits when a scene follows, instead of the end of the file.
+- Full disks and storage that does not answer have their own messages in the player.
+- Fixed playback that did not continue after a long pause.
+- Fixed software conversions that hung forever and blocked a slot.
+- Fixed files that stayed unavailable until the next scan after they came back.
+- Fixed library scans that took conversion slots from viewers.
+- Fixed progress that was lost in the browser while the server was unreachable.
+
+### Library and metadata
+
+- Files named `04 - Title.mkv`, `Episode 4.mkv` or `Folge 4.mkv` in a season folder and episodes with a date are recognized.
+- Fixed titles that stayed in a library after their folder was removed. The next scan hides them, and another library takes them over with their history.
+- Fixed a library without folders after the same folder was entered twice.
+- Fixed names with accents from a Mac that did not match their metadata.
+- Fixed subtitles of another film with a similar name.
+- Fixed intro detection that stopped at one unreadable episode.
+- Fixed actor and artist biographies that were replaced by nothing while the internet was down.
+- Fixed umlauts from NFO files that name the wrong encoding.
+
+### Accounts and administration
+
+- Accounts without admin rights no longer receive server paths or library settings.
+- A correct sign-in ends the count of wrong passwords. Each mailed registration code allows five attempts.
+- The file browser refuses to delete the folder of a library.
+- The server logs a warning for an environment variable it cannot read.
+- `migrate-db` names the table and the row at which it stops.
+- Fixed artwork that stayed away when the token in its address had expired.
+- Fixed the disk warning that disappeared when the disk did not answer.
+
+### Web and apps
+
+- The browser tab shows the name of the open page.
+- An expired confirmation or reset link shows the reason and offers a new one.
+- The TV apps name their buttons for screen readers.
+- The apps find a server typed without a port on port 8080 as well.
+- Deleted playlists, artists and book series show a message instead of an empty page.
+- Kids mode hides the two player switches that it does not allow.
+- Fixed the normal sign-in that did not come back after an expired single sign-on.
+- Fixed favorites of another account that stayed marked after switching.
+- Fixed Ctrl+F in the web player, which opened fullscreen.
+- Fixed a web app that stayed blank when the browser blocked its storage.
+- Fixed the missing focus on TV after the PIN dialog and on series without a playable episode.
+- Fixed progress on Apple TV that the system could delete before it was sent.
+- Fixed phone layouts with cut-off badges, track titles and file names.
+
+
 ## [2.3.0] - 2026-12-29
 
 Matinee 2.3.0 is the first public release. These notes cover the transition from private builds to the public version.

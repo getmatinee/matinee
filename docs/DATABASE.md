@@ -43,7 +43,7 @@ Database: postgres postgres://matinee@localhost:5432/matinee?sslmode=disable
 ### SQLite
 
 - The database runs in WAL mode. The files `matinee.db-wal` and `matinee.db-shm` beside `matinee.db` belong to it. They can be missing after a clean shutdown.
-- To make a backup, stop the server and copy `matinee.db` together with both files if they exist. Do not copy the files of a running server. The container commands are under [Backup and restore](DEPLOYMENT.md#backup-and-restore).
+- The server writes [automatic copies](DEPLOYMENT.md#automatic-database-backups) while it runs. To copy the files yourself, stop the server and copy `matinee.db` together with both files if they exist. Do not copy the files of a running server. The container commands are under [Backup and restore](DEPLOYMENT.md#backup-and-restore).
 - The server maps up to 2 GiB of the file into memory, except on Windows and on 32-bit systems.
 
 ### PostgreSQL
@@ -60,7 +60,7 @@ The table `schema_version` records the schema version of a database. The server 
 | Database | What the server does |
 |---|---|
 | Empty | Creates the current schema. |
-| Older version | Upgrades it step by step. A failed step is rolled back and stops the start. Completed steps stay. |
+| Older version | Writes a copy of a SQLite database to `backups/`, then upgrades it step by step. The start stops when the copy fails. A failed step is rolled back and stops the start. Completed steps stay. |
 | Current version | Changes nothing. |
 | Newer version | Refuses to start with "the database is at schema version N, newer than this server supports (M)". |
 | Tables but no version | Refuses to start with "the database holds tables but records no schema version". No Matinee release creates such a database. |

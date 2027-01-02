@@ -34,7 +34,7 @@ Related documents: [API.md](API.md) for the endpoints, and the [plugin guide](ht
 
 - **Provider tags**: `[tmdb-123]`, `[tvdb-123]` or `{imdb-tt0113277}` in the name of a film, its folder or a show folder names the title directly.
 - **Discs**: folders named `CD`, `Disc`, `Disk`, `DVD`, `Vinyl`, `Cassette` or `Digital Media` with a number belong to the album around them. Sibling folders such as `Album CD1` and `Album (CD2)` are merged into one album when their disc numbers differ.
-- **Subtitles**: `.srt`, `.vtt`, `.ass` and `.ssa` files whose name starts with the full name of the video. Behind it, separated by dots, follow the language, `forced` and `sdh`, `cc` or `hi`.
+- **Subtitles**: `.srt`, `.vtt`, `.ass` and `.ssa` files whose name starts with the full name of the video and continues with a dot, another separator or nothing. `Aliens.srt` does not belong to `Alien.mkv`. When several videos match, the one with the longest name gets the file. Behind the name, separated by dots, follow the language, `forced` and `sdh`, `cc` or `hi`.
 - **Lyrics**: a `.lrc` file with the name of the track.
 
 A library can use the filename parser of a plugin instead.
@@ -75,7 +75,9 @@ Extras play under the access rules of their title and keep no progress, history 
 
 **Season folders**: `Season 01`, `Staffel 1`, `Saison 1`, `Stagione 1`, `Temporada 1`, `Series 1`, `S01`, or a plain number up to 100. `Specials`, `Special` and `Season 00` are season 0. Any other folder is season 1. Episodes directly in the show folder take the season of their file name, or season 1.
 
-**Episode numbers**: `S01E05`, `1x05`, or a number behind `E`, `Ep`, a hyphen or an underscore. `S01E01E02`, `S01E01-E02` and `S01E01-02` create one entry per episode. Each number of such a chain must be higher than the one before it, by at most 20.
+**Episode numbers**: `S01E05`, `1x05`, or a number behind `E`, `Ep`, `Episode`, `Folge`, `Episodio`, a hyphen or an underscore. In a season folder, a number at the start of the name counts too, as in `04 - Title.mkv`. `S01E01E02`, `S01E01-E02` and `S01E01-02` create one entry per episode. Each number of such a chain must be higher than the one before it, by at most 20.
+
+**Dates**: a name with a date and no season and episode number, such as `Show 2026-03-14.mkv`, is the episode of that day. Its number is month and day, here 314. Its season is the season folder, or the year when the file is directly in the show folder.
 
 **Numbers in NFO files**: an episode number in an NFO file or from a plugin replaces the one in the file name, except when it lies inside the range of a multi-episode file, when another file is named for that episode, or when the NFO files of a folder give one number to several episodes. In the last two cases the file name decides and the NFO file is not read.
 
